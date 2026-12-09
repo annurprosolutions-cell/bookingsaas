@@ -1,4 +1,4 @@
-# Annur Booking
+# Annur Booking Up
 
 Sistem tempahan slot sesi fotografi untuk studio (multi-tenant). Setiap studio dapat halaman tempahan di `booking.annurpro.com/<slug>`, dashboard sendiri, dan **pangkalan data dalam Google Sheet milik studio**. Platform hanya menyimpan registry dan licence dalam Cloudflare KV.
 

@@ -386,3 +386,99 @@ export function validateWizard(raw) {
     value: { slug: r.slug, tetapan: tv.value, templat, addons: av.value, banners: bv.value }
   };
 }
+
+// ---- senarai tetapan (S-08, PUT /api/admin/settings) ----
+// Setiap fungsi pulangkan { ok, value: [baris objek siap ditulis], errors: [mesej] }
+const ID_RE = /^[A-Za-z0-9_-]{1,20}$/;
+
+function toNum(v) {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string' && v.trim() !== '') return Number(v.trim().replace(/^RM/i, '').replace(/,/g, ''));
+  return NaN;
+}
+
+// ID baharu = nombor tertinggi yang PERNAH wujud + 1. Tidak mengisi lompong: ID slot yang dibuang mungkin
+// masih dirujuk oleh tempahan lama, jadi ia tidak boleh diberi kepada slot lain.
+function nextIdFactory(prefix, ids) {
+  let max = 0;
+  for (const id of ids) {
+    const m = new RegExp('^' + prefix + '(\\d+)$').exec(String(id || ''));
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return () => prefix + String(++max).padStart(2, '0');
+}
+
+export function validateSlotList(list, reservedIds = []) {
+  const errors = [];
+  if (!Array.isArray(list) || list.length > 80) return { ok: false, value: [], errors: ['Maksimum 80 slot.'] };
+  const ids = new Set();
+  const nextId = nextIdFactory('S', [...reservedIds, ...list.map((x) => x && x.slot_id)]);
+  const value = list.map((x, i) => {
+    let id = typeof x.slot_id === 'string' ? x.slot_id.trim() : '';
+    if (!id) id = nextId();
+    const label = cleanText(x.label);
+    const kumpulan = cleanText(x.kumpulan);
+    const kapasiti = toInt(x.kapasiti ?? 1);
+    const n = i + 1;
+    if (!ID_RE.test(id)) errors.push(`Slot ${n}: ID tidak sah.`);
+    else if (ids.has(id)) errors.push(`Slot ${n}: ID ${id} berulang.`);
+    ids.add(id);
+    if (!label || label.length > 20) errors.push(`Slot ${n}: label wajib (maksimum 20 aksara).`);
+    if (!kumpulan || kumpulan.length > 20) errors.push(`Slot ${n}: sesi wajib (cth Pagi).`);
+    if (kapasiti === null || kapasiti < 1 || kapasiti > 20) errors.push(`Slot ${n}: kapasiti mesti 1 hingga 20.`);
+    return { slot_id: id, label, kumpulan, susunan: n, aktif: x.aktif !== false, kapasiti: kapasiti ?? 1 };
+  });
+  return { ok: errors.length === 0, value, errors };
+}
+
+export function validateAddonList(list, reservedIds = []) {
+  const errors = [];
+  if (!Array.isArray(list) || list.length > MAX_ADDONS) return { ok: false, value: [], errors: [`Maksimum ${MAX_ADDONS} add-on.`] };
+  const nextId = nextIdFactory('A', [...reservedIds, ...list.map((x) => x && x.addon_id)]);
+  const ids = new Set();
+  const value = list.map((x, i) => {
+    let id = typeof x.addon_id === 'string' ? x.addon_id.trim() : '';
+    if (!id) id = nextId();
+    const nama = cleanText(x.nama);
+    const harga = toNum(x.harga);
+    const n = i + 1;
+    if (!ID_RE.test(id) || ids.has(id)) errors.push(`Add-on ${n}: ID tidak sah atau berulang.`);
+    ids.add(id);
+    if (!nama || nama.length > 60) errors.push(`Add-on ${n}: nama wajib (maksimum 60 aksara).`);
+    else if (nama.includes(',')) errors.push(`Add-on ${n}: nama tidak boleh mengandungi koma.`);
+    if (!isFinite(harga) || harga < 0 || harga > 100000) errors.push(`Add-on ${n}: harga mesti nombor 0 atau lebih.`);
+    return { addon_id: id, nama, harga: isFinite(harga) ? Math.round((harga + Number.EPSILON) * 100) / 100 : 0, aktif: x.aktif !== false, susunan: n };
+  });
+  return { ok: errors.length === 0, value, errors };
+}
+
+export function validateBannerList(list) {
+  if (!Array.isArray(list)) return { ok: false, value: [], errors: ['Senarai banner tidak sah.'] };
+  const rows = list.map((x) => ({ url: normalizeImageUrl(typeof x === 'string' ? x : x && x.url), aktif: typeof x === 'string' ? true : x.aktif !== false })).filter((x) => x.url);
+  const errors = [];
+  if (rows.filter((x) => x.aktif).length > MAX_BANNERS) errors.push(`Maksimum ${MAX_BANNERS} banner aktif.`);
+  rows.forEach((x, i) => {
+    if (!isHttpsUrl(x.url)) errors.push(`Banner ${i + 1}: mesti pautan https:// yang sah.`);
+  });
+  return { ok: errors.length === 0, value: rows.map((x, i) => ({ id: 'B' + String(i + 1).padStart(2, '0'), url: x.url, susunan: i + 1, aktif: x.aktif })), errors };
+}
+
+// Hari special (label) atau tarikh tutup (sebab)
+export function validateDateList(list, labelKey, max = 100) {
+  if (!Array.isArray(list) || list.length > 366) return { ok: false, value: [], errors: ['Senarai tarikh tidak sah.'] };
+  const errors = [];
+  const seen = new Set();
+  const value = [];
+  list.forEach((x, i) => {
+    const tarikh = x && typeof x.tarikh === 'string' ? x.tarikh.trim() : '';
+    const label = cleanText(x && x[labelKey]);
+    if (!tarikh && !label) return;
+    if (!isValidDate(tarikh)) errors.push(`Baris ${i + 1}: tarikh tidak sah.`);
+    else if (seen.has(tarikh)) errors.push(`Baris ${i + 1}: tarikh ${tarikh} berulang.`);
+    if (label.length > max) errors.push(`Baris ${i + 1}: maksimum ${max} aksara.`);
+    seen.add(tarikh);
+    value.push({ tarikh, [labelKey]: label });
+  });
+  value.sort((a, b) => a.tarikh.localeCompare(b.tarikh));
+  return { ok: errors.length === 0, value, errors };
+}

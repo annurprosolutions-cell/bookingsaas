@@ -9,6 +9,7 @@ import { authGoogle, authLogout, me, reconnect, deleteAccount } from './auth.js'
 import { slugCheck, tenantSetup } from './tenant.js';
 import { SetupError } from './sheet-setup.js';
 import { publicApi, studioPage, studioManifest } from './public.js';
+import { listBookings, updateBooking, adminSlots, exportCsv, getSettings, putSettings, listReviews, updateReview } from './admin.js';
 import { TenantLock } from './tenant-lock.js';
 import { VERSION } from './version.js';
 
@@ -30,7 +31,14 @@ const ROUTES = [
   ['GET', '/api/slug/check', slugCheck, false],
   ['POST', '/api/tenant/setup', tenantSetup, true],
   ['POST', '/api/admin/reconnect', reconnect, true],
-  ['DELETE', '/api/admin/account', deleteAccount, true]
+  ['DELETE', '/api/admin/account', deleteAccount, true],
+  ['GET', '/api/admin/bookings', listBookings, false],
+  ['GET', '/api/admin/slots', adminSlots, false],
+  ['GET', '/api/admin/export.csv', exportCsv, false],
+  ['GET', '/api/admin/settings', getSettings, false],
+  ['PUT', '/api/admin/settings', putSettings, true],
+  ['GET', '/api/admin/reviews', listReviews, false],
+  ['PATCH', '/api/admin/reviews', updateReview, true]
 ];
 
 function routeError(e) {
@@ -80,7 +88,18 @@ export async function handle(request, env, deps = {}) {
       return json({ ok: true, versi: VERSION, ...(await setupCheck(env, url.origin)) });
     }
 
-    const pub = /^\/api\/public\/([^/]{1,40})\/(config|slots|book|status)$/.exec(path);
+    const bk = /^\/api\/admin\/bookings\/(AB-[A-Z0-9]{6})$/.exec(path);
+    if (bk) {
+      if (request.method !== 'PATCH') return error(405, 'kaedah', 'Kaedah tidak dibenarkan');
+      if (!sameOrigin(request, env)) return error(403, 'origin', 'Origin tidak dibenarkan');
+      try {
+        return await updateBooking(request, env, d, bk[1]);
+      } catch (e) {
+        return routeError(e);
+      }
+    }
+
+    const pub = /^\/api\/public\/([^/]{1,40})\/(config|slots|book|status|reviews)$/.exec(path);
     if (pub) {
       if (request.method === 'POST' && !sameOrigin(request, env)) return error(403, 'origin', 'Origin tidak dibenarkan');
       try {
@@ -91,10 +110,11 @@ export async function handle(request, env, deps = {}) {
     }
 
     if (path.startsWith('/api/') || path === '/api') {
-      const route = ROUTES.find(([, p]) => p === path);
-      if (!route) return error(404, 'tiada', 'Tidak dijumpai');
-      const [method, , fn, tulis] = route;
-      if (request.method !== method) return error(405, 'kaedah', 'Kaedah tidak dibenarkan');
+      const routes = ROUTES.filter(([, p]) => p === path);
+      if (!routes.length) return error(404, 'tiada', 'Tidak dijumpai');
+      const route = routes.find(([m]) => m === request.method);
+      if (!route) return error(405, 'kaedah', 'Kaedah tidak dibenarkan');
+      const [, , fn, tulis] = route;
       if (tulis && !sameOrigin(request, env)) return error(403, 'origin', 'Origin tidak dibenarkan');
       try {
         return await fn(request, env, d);

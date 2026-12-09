@@ -76,6 +76,9 @@ export class TenantLock {
       if (op === 'slots') return { status: 200, ok: true, ...(await st.slots(b.tenant, b.tarikh, b.today)) };
       if (op === 'book') return await st.book(b.tenant, b);
       if (op === 'status') return await st.status(b.tenant, b);
+      if (op === 'review') return await st.review(b.tenant, b);
+      if (op === 'admin-slots') return await st.adminSlots(b.tenant, b);
+      if (op === 'admin-update') return await st.adminUpdate(b.tenant, b);
       return { status: 404, ok: false, kod: 'tiada' };
     } catch (e) {
       return googleFailure(e);

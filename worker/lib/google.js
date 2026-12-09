@@ -202,3 +202,14 @@ export function colLetter(i) {
   }
   return s;
 }
+
+export function valuesClear(fetchFn, accessToken, id, range) {
+  const u = `${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}:clear`;
+  return gapi(fetchFn, accessToken, u, { method: 'POST', body: '{}' });
+}
+
+// "'Log'!A5102:E5102" -> 5102 (baris terakhir yang ditulis), atau 0
+export function lastRowOf(updatedRange) {
+  const m = /!(?:[A-Z]+)?(\d+)(?::[A-Z]+(\d+))?$/.exec(String(updatedRange || ''));
+  return m ? Number(m[2] || m[1]) : 0;
+}

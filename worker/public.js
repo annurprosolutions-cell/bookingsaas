@@ -146,6 +146,22 @@ export async function publicApi(request, env, d, slug, op) {
     return respond(await doCall(env, t.tid, 'status', { tenant: t, ref: q.ref, telefon: q.telefon, ipKey: await ipKey(request, now) }));
   }
 
+  if (op === 'reviews') {
+    if (request.method === 'GET') {
+      const c = await publicConfig(env, d, slug);
+      return json({ ok: true, reviews: (c && c.reviews) || { jumlah: 0, purata: null, senarai: [] } });
+    }
+    if (request.method !== 'POST') throw new HttpError(405, 'kaedah', 'Kaedah tidak dibenarkan');
+    if (sebab) return json({ ok: false, kod: 'tertutup', tertutup: sebab, mesej: 'Review tidak dapat dihantar buat masa ini.' }, 403);
+    const body = await readJson(request, 4096);
+    if (!env.TURNSTILE_SECRET) throw new HttpError(503, 'belum-setup', 'Review tidak tersedia buat masa ini.');
+    if (!(await verifyTurnstile(d.fetch, env.TURNSTILE_SECRET, body.turnstile, request.headers.get('cf-connecting-ip') || ''))) {
+      throw new HttpError(400, 'turnstile', 'Pengesahan anti-spam gagal atau tamat. Sila cuba lagi.');
+    }
+    const { turnstile, ...input } = body; // eslint-disable-line no-unused-vars
+    return respond(await doCall(env, t.tid, 'review', { tenant: t, input, ipKey: await ipKey(request, now), today: todayMY(now), nowIso: isoMY(now) }));
+  }
+
   return json({ ok: false, kod: 'tiada', mesej: 'Tidak dijumpai' }, 404);
 }
 

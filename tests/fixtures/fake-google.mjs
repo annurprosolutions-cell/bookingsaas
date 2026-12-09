@@ -178,6 +178,12 @@ export function fakeGoogle(opts = {}) {
         const { requests } = JSON.parse(init.body);
         const replies = requests.map((r) => {
           sh.requests.push(r);
+          if (r.deleteDimension) {
+            const rg = r.deleteDimension.range;
+            const tab = Object.values(sh.tabs).find((t) => t.sheetId === rg.sheetId);
+            if (tab && rg.dimension === 'ROWS') tab.rows.splice(rg.startIndex, rg.endIndex - rg.startIndex);
+            return {};
+          }
           if (r.addSheet) {
             const title = r.addSheet.properties.title;
             if (sh.tabs[title]) throw new Error('tab sudah wujud: ' + title);
@@ -198,6 +204,17 @@ export function fakeGoogle(opts = {}) {
       if (rest === '/values:batchGet' && method === 'GET') {
         const ranges = new URL(url).searchParams.getAll('ranges');
         return res({ spreadsheetId: id, valueRanges: ranges.map((r) => readRange(sh, r) || { range: r }) });
+      }
+      const cm = /^\/values\/([^:]+):clear$/.exec(rest);
+      if (cm && method === 'POST') {
+        const { tab, r0, r1, c0, c1 } = parseRange(decodeURIComponent(cm[1]));
+        const t = sh.tabs[tab];
+        if (!t) return gerr(400, 'INVALID_ARGUMENT');
+        for (let r = r0; r < Math.min(r1, t.rows.length); r++) {
+          const row = t.rows[r] || [];
+          for (let c = c0; c < Math.min(c1, row.length); c++) row[c] = '';
+        }
+        return res({ clearedRange: cm[1] });
       }
       const vm = /^\/values\/([^:]+)(:append)?$/.exec(rest);
       if (vm) {

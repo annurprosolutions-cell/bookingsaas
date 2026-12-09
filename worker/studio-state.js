@@ -10,24 +10,26 @@
 // memegang HMAC telefon (bukan nombor mentah) bersama medan terhad (tarikh, slot, status, jumlah).
 
 import { createMutex } from './lib/mutex.js';
-import { valuesBatchGet, valuesAppend, a1, GoogleError } from './lib/google.js';
+import { valuesBatchGet, valuesAppend, valuesGet, valuesUpdate, a1, colLetter, GoogleError } from './lib/google.js';
+import { appendLog } from './sheet-log.js';
 import { withGoogle } from './registry.js';
 import { parseTable, tetapanFromRows, objectToRow, publicTetapan, HEADERS } from '../js/core/sheet-schema.js';
-import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan } from '../js/core/availability.js';
-import { computeBooking, pricePerSlot, isSpecialDate } from '../js/core/pricing.js';
-import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour } from '../js/core/validate.js';
+import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan, checkStatusChange, slotIdList, kapasitiSlot } from '../js/core/availability.js';
+import { computeBooking, pricePerSlot, isSpecialDate, toSen, fromSen } from '../js/core/pricing.js';
+import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput } from '../js/core/validate.js';
 import { isValidDate } from '../js/core/dates.js';
 
 export const CONFIG_TTL_MS = 60 * 1000;
 export const INDEX_TTL_MS = 5 * 60 * 1000;
-const CONFIG_TABS = ['Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup'];
+const CONFIG_TABS = ['Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Review'];
 const WAJIB_TEMPAHAN = ['ref', 'tarikh', 'slot_ids', 'status', 'telefon'];
 
 // Had kadar (per hash IP harian, per studio)
 export const LIMITS = {
   book: { max: 10, ms: 10 * 60 * 1000 },
   status: { max: 10, ms: 60 * 1000 },
-  statusRef: { max: 6, ms: 10 * 60 * 1000 }
+  statusRef: { max: 6, ms: 10 * 60 * 1000 },
+  review: { max: 3, ms: 10 * 60 * 1000 }
 };
 
 const enc = new TextEncoder();
@@ -104,6 +106,7 @@ export class StudioState {
     return {
       h: await this.phoneHash(r.telefon),
       tarikh: r.tarikh,
+      slot_ids: r.slot_ids,
       slot_label: r.slot_label,
       bil_slot: r.bil_slot,
       dewasa: r.dewasa,
@@ -134,28 +137,37 @@ export class StudioState {
         slots: t('Slot').filter((s) => s.slot_id),
         addons: t('Addon').filter((a) => a.addon_id && a.nama),
         hariSpecial: t('HariSpecial').filter((h) => isValidDate(h.tarikh)),
-        tarikhTutup: t('TarikhTutup').filter((h) => isValidDate(h.tarikh))
+        tarikhTutup: t('TarikhTutup').filter((h) => isValidDate(h.tarikh)),
+        // Review awam: LULUS sahaja, tanpa id dalaman (BSD 5)
+        reviews: t('Review')
+          .filter((r) => r.status === 'LULUS' && r.bintang >= 1 && r.bintang <= 5)
+          .sort((a, b) => String(b.dicipta_pada).localeCompare(String(a.dicipta_pada)))
+          .map((r) => ({ tarikh: r.tarikh, nama: r.nama, bintang: r.bintang, komen: r.komen }))
       };
       this.cfgAt = now;
     }
-    if (needIdx) {
-      const { headers, rows } = parseTable('Tempahan', vals.Tempahan);
-      this.headers = headers.length ? headers : HEADERS.Tempahan;
-      const idx = new AvailabilityIndex();
-      const refs = new Set();
-      const byRef = new Map();
-      for (const row of rows) {
-        if (!row.ref) continue;
-        refs.add(row.ref);
-        if (isValidDate(row.tarikh)) idx.add(row);
-        byRef.set(row.ref, await this.entry(row));
-      }
-      this.idx = idx;
-      this.refs = refs;
-      this.byRef = byRef;
-      this.idxAt = now;
-      this.idxStale = false;
+    if (needIdx) await this.applyTempahan(vals.Tempahan, now);
+  }
+
+  // Bina semula indeks dari nilai mentah tab Tempahan. Pulangkan baris (dengan _baris) untuk kegunaan admin.
+  async applyTempahan(values, now = this.now()) {
+    const { headers, rows } = parseTable('Tempahan', values);
+    this.headers = headers.length ? headers : HEADERS.Tempahan;
+    const idx = new AvailabilityIndex();
+    const refs = new Set();
+    const byRef = new Map();
+    for (const row of rows) {
+      if (!row.ref) continue;
+      refs.add(row.ref);
+      if (isValidDate(row.tarikh)) idx.add(row);
+      byRef.set(row.ref, await this.entry(row));
     }
+    this.idx = idx;
+    this.refs = refs;
+    this.byRef = byRef;
+    this.idxAt = now;
+    this.idxStale = false;
+    return rows;
   }
 
   closedMap() {
@@ -173,7 +185,12 @@ export class StudioState {
         addons: c.addons.filter((a) => a.aktif).sort(byOrder).map((a) => ({ addon_id: a.addon_id, nama: a.nama, harga: a.harga ?? 0 })),
         hari_special: c.hariSpecial.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, label: h.label || '' })),
         tarikh_tutup: c.tarikhTutup.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, sebab: h.sebab || '' })),
-        ada_slot: c.slots.some((s) => s.aktif)
+        ada_slot: c.slots.some((s) => s.aktif),
+        reviews: {
+          jumlah: c.reviews.length,
+          purata: c.reviews.length ? Math.round((c.reviews.reduce((t, r) => t + r.bintang, 0) / c.reviews.length) * 10) / 10 : null,
+          senarai: c.reviews.slice(0, 30)
+        }
       };
     });
   }
@@ -304,6 +321,129 @@ export class StudioState {
     });
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Admin (Fasa 4) dan review awam. Semua melalui mutex yang sama dengan tempahan awam.
+// ---------------------------------------------------------------------------------------------
+const EDIT_FIELDS = ['nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'status', 'catatan'];
+
+StudioState.prototype.adminSlots = function (tenant, { tarikh, ref }) {
+  return this.lock(async () => {
+    await this.ensure(tenant, { config: true, index: true });
+    const e = ref ? this.byRef.get(ref) : null;
+    const ownSlots = new Set(e && e.tarikh === tarikh && e.status !== 'CANCEL' ? slotIdList(e.slot_ids) : []);
+    const slots = this.cfg.slots.slice().sort(byOrder).map((x) => {
+      const terisi = this.idx.count(tarikh, x.slot_id) - (ownSlots.has(x.slot_id) ? 1 : 0);
+      const kap = kapasitiSlot(x);
+      return { slot_id: x.slot_id, label: x.label, kumpulan: x.kumpulan, aktif: x.aktif, kapasiti: kap, terisi, penuh: terisi >= kap };
+    });
+    return { status: 200, ok: true, tarikh, slots };
+  });
+};
+
+// Kemaskini satu tempahan oleh pemilik (S-07, tukar status). Baca Sheet segar supaya baris dan indeks tepat.
+StudioState.prototype.adminUpdate = function (tenant, { ref, changes, today, nowIso }) {
+  return this.lock(async () => {
+    await this.ensure(tenant, { config: true });
+    const r = await withGoogle(this.env, this.deps(), tenant, (a) => valuesGet(this.fetch, a, tenant.sheetId, a1('Tempahan', 'A:AZ')));
+    const rows = await this.applyTempahan(r.values || []);
+    const old = rows.find((x) => x.ref === ref);
+    if (!old) return { status: 404, ok: false, kod: 'tiada', mesej: 'Tempahan tidak dijumpai dalam Sheet.' };
+    const c = this.cfg;
+    const errors = {};
+    const next = { ...old };
+    const ch = changes || {};
+    if ('nama' in ch) {
+      const v = cleanText(ch.nama);
+      if (!v || v.length > 80) errors.nama = 'Nama wajib (maksimum 80 aksara).';
+      else next.nama = v;
+    }
+    if ('telefon' in ch) {
+      const v = normalizePhone(ch.telefon);
+      if (!isValidPhone(v)) errors.telefon = 'Nombor telefon tidak sah.';
+      else next.telefon = v;
+    }
+    if ('emel' in ch) {
+      const v = typeof ch.emel === 'string' ? ch.emel.trim() : '';
+      if (v && !isEmail(v)) errors.emel = 'Format emel tidak sah.';
+      else next.emel = v;
+    }
+    if ('catatan' in ch) {
+      const v = cleanText(ch.catatan);
+      if (v.length > 200) errors.catatan = 'Maksimum 200 aksara.';
+      else next.catatan = v;
+    }
+    if ('status' in ch) {
+      if (!STATUSES.includes(ch.status)) errors.status = 'Status tidak sah.';
+      else next.status = ch.status;
+    }
+    if ('tarikh' in ch) {
+      if (!isValidDate(ch.tarikh)) errors.tarikh = 'Tarikh tidak sah.';
+      else if (ch.tarikh !== old.tarikh && ch.tarikh < today) errors.tarikh = 'Tarikh baharu sudah lepas.';
+      else next.tarikh = ch.tarikh;
+    }
+    let slotIds = slotIdList(old.slot_ids);
+    if ('slot_ids' in ch) {
+      const ids = Array.isArray(ch.slot_ids) ? ch.slot_ids.map(String) : [];
+      if (!ids.length || new Set(ids).size !== ids.length) errors.slot_ids = 'Pilih sekurang-kurangnya satu slot.';
+      else if (!ids.every((id) => c.slots.some((x) => x.slot_id === id))) errors.slot_ids = 'Slot tidak wujud.';
+      else slotIds = ids;
+    }
+    if (Object.keys(errors).length) return { status: 400, ok: false, kod: 'tidak-sah', mesej: 'Sila semak maklumat yang ditanda.', errors };
+
+    const order = (id) => (c.slots.find((x) => x.slot_id === id) || {}).susunan ?? 999;
+    slotIds.sort((a, b) => order(a) - order(b));
+    const ubahSlot = next.tarikh !== old.tarikh || slotIds.join(',') !== slotIdList(old.slot_ids).join(',');
+    if (ubahSlot) {
+      next.slot_ids = slotIds.join(', ');
+      if (next.status !== 'CANCEL') {
+        const cap = checkCapacity(this.idx, { tarikh: next.tarikh, slotIds }, c.slots, { exclude: old, allowInactive: true });
+        if (!cap.ok) {
+          const labels = cap.conflicts.map((x) => (c.slots.find((s) => s.slot_id === x.slot_id) || {}).label || x.slot_id);
+          return { status: 409, ok: false, kod: 'slot-diambil', mesej: `Slot ${labels.join(', ')} sudah penuh pada tarikh itu.` };
+        }
+      }
+      // BSD 4: harga dikira ulang bila slot atau tarikh berubah. Add-on dikekalkan seperti semasa tempahan.
+      const per = pricePerSlot(next.tarikh, c.settings, c.hariSpecial) ?? 0;
+      next.slot_label = slotIds.map((id) => (c.slots.find((x) => x.slot_id === id) || {}).label || id).join(', ');
+      next.bil_slot = slotIds.length;
+      next.harga_slot = fromSen(toSen(per) * slotIds.length);
+      next.jumlah = fromSen(toSen(next.harga_slot) + toSen(next.harga_addon || 0));
+    } else if (old.status === 'CANCEL' && next.status !== 'CANCEL') {
+      const st = checkStatusChange(this.idx, old, next.status, c.slots);
+      if (!st.ok) return { status: 409, ok: false, kod: 'slot-diambil', mesej: 'Slot asal tempahan ini sudah diambil orang lain. Tukar tarikh atau slot dahulu.' };
+    }
+    const diubah = EDIT_FIELDS.filter((k) => String(next[k] ?? '') !== String(old[k] ?? ''));
+    if (!diubah.length) return { status: 200, ok: true, tempahan: old, tiadaPerubahan: true };
+    next.dikemas_kini_pada = nowIso;
+    next.dikemas_kini_oleh = 'admin';
+
+    const lastCol = colLetter(this.headers.length - 1);
+    const row = objectToRow('Tempahan', next, this.headers);
+    await withGoogle(this.env, this.deps(), tenant, async (a) => {
+      await valuesUpdate(this.fetch, a, tenant.sheetId, a1('Tempahan', `A${old._baris}:${lastCol}${old._baris}`), [row]);
+      // Log tanpa PII: hanya nama medan dan status
+      const butiran = diubah.length === 1 && diubah[0] === 'status' ? `status ${old.status} -> ${next.status}` : 'ubah: ' + diubah.join(', ') + (diubah.includes('status') ? ` (status ${old.status} -> ${next.status})` : '');
+      await appendLog(this.fetch, a, tenant.sheetId, [[nowIso, 'admin', diubah.length === 1 && diubah[0] === 'status' ? 'status' : 'kemaskini', ref, butiran]]);
+    });
+    this.idx.replace(old, next);
+    this.byRef.set(ref, await this.entry(next));
+    return { status: 200, ok: true, tempahan: next };
+  });
+};
+
+// Review awam (S-18): masuk sebagai MENUNGGU, hanya dipaparkan selepas diluluskan pemilik.
+StudioState.prototype.review = function (tenant, { input, ipKey, today, nowIso }) {
+  return this.lock(async () => {
+    if (!this.rate('review', ipKey)) return { status: 429, ok: false, kod: 'had-kadar', mesej: 'Terlalu banyak cubaan. Cuba lagi kemudian.' };
+    const v = validateReviewInput(input);
+    if (!v.ok) return { status: 400, ok: false, kod: 'tidak-sah', mesej: 'Sila semak maklumat yang ditanda.', errors: v.errors };
+    const id = 'RV-' + generateRef(new Set()).slice(3);
+    const row = objectToRow('Review', { id, dicipta_pada: nowIso, tarikh: today, nama: v.value.nama, bintang: v.value.bintang, komen: v.value.komen, status: 'MENUNGGU' });
+    await withGoogle(this.env, this.deps(), tenant, (a) => valuesAppend(this.fetch, a, tenant.sheetId, a1('Review', 'A1'), [row]));
+    return { status: 200, ok: true, mesej: 'Terima kasih. Review anda akan dipaparkan selepas disemak oleh studio.' };
+  });
+};
 
 // Ralat Google -> respons mesra (dipanggil oleh DO)
 export function googleFailure(e) {

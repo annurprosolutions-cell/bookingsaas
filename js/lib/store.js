@@ -25,7 +25,8 @@ export function forget(key) {
   }
 }
 
-const SESI = 'annur_sesi_v1';
-export const getSession = () => get(SESI, null);
-export const setSession = (token) => set(SESI, token);
-export const clearSession = () => forget(SESI);
+// Mod demo guna kunci berasingan supaya sesi sebenar dalam pelayar yang sama tidak terusik
+const SESI = () => (typeof window !== 'undefined' && window.ANNUR_DEMO ? 'annur_demo_sesi' : 'annur_sesi_v1');
+export const getSession = () => (typeof window !== 'undefined' && window.ANNUR_DEMO ? 'demo' : get(SESI(), null));
+export const setSession = (token) => set(SESI(), token);
+export const clearSession = () => forget(SESI());

@@ -7,6 +7,7 @@ import { applyBrand } from './lib/theme.js';
 import { formatRM, toSen } from './core/pricing.js';
 import { normalizePhone, isValidPhone, isEmail, isValidRef } from './core/validate.js';
 import { daysInMonth, formatDate, parseDate } from './core/dates.js';
+import { daftarSW, bolehPasang, onBolehPasang, pasang, iPhone } from './lib/pwa.js';
 
 const CFG = window.ANNUR_CONFIG || {};
 const app = $('#app');
@@ -277,7 +278,23 @@ function home() {
         h('h2', {}, 'Lokasi'),
         s.alamat ? h('div', { class: 'info-row' }, icon('map-pin'), h('div', { class: 'pre' }, s.alamat)) : null,
         s.maps_url ? h('a', { class: 'btn secondary', href: s.maps_url, target: '_blank', rel: 'noopener' }, icon('map-pin'), 'Buka Google Maps') : null) : null,
+      kadPasang(),
       footer()));
+}
+
+// Pasang ke skrin utama (F-13): butang bila pelayar menyokong, arahan ringkas untuk iPhone
+const pasangBox = h('div', {});
+function lukisPasang() {
+  if (bolehPasang()) {
+    clear(pasangBox, h('button', { class: 'btn secondary', type: 'button', onclick: () => pasang() }, icon('download-simple'), 'Pasang ke skrin utama'));
+  } else if (iPhone()) {
+    clear(pasangBox, h('p', { class: 'caption center' }, 'Simpan ke skrin utama: tekan butang Kongsi di Safari, kemudian "Add to Home Screen".'));
+  } else clear(pasangBox);
+}
+onBolehPasang(lukisPasang);
+function kadPasang() {
+  lukisPasang();
+  return pasangBox;
 }
 
 const bintang = (n) => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
@@ -520,6 +537,11 @@ async function viewSlot(force) {
 // S-15 Butiran dan sahkan
 // ---------------------------------------------------------------------------------------------
 function loadTurnstile(box) {
+  if (window.ANNUR_DEMO) {
+    tsToken = 'demo';
+    box.textContent = 'Mod demo: pengesahan anti-spam dilangkau.';
+    return;
+  }
   const render = () => {
     if (!window.turnstile || !box.isConnected) return;
     tsToken = '';
@@ -544,7 +566,7 @@ function loadTurnstile(box) {
 }
 
 function resetTurnstile() {
-  tsToken = '';
+  tsToken = window.ANNUR_DEMO ? 'demo' : '';
   try {
     if (window.turnstile && tsWidget !== null) window.turnstile.reset(tsWidget);
   } catch {
@@ -846,4 +868,5 @@ function renderTertutup() {
       footer()));
 }
 
+daftarSW();
 boot();

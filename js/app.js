@@ -5,6 +5,7 @@ import { api } from './lib/api.js';
 import * as store from './lib/store.js';
 import { requestCode } from './lib/google-login.js';
 import { applyBrand } from './lib/theme.js';
+import { daftarSW } from './lib/pwa.js';
 import { viewTempahan, viewSenarai } from './admin/tempahan.js';
 import { viewTetapan } from './admin/tetapan.js';
 import { viewReview } from './admin/review.js';
@@ -272,4 +273,5 @@ function viewAkaun(el) {
     h('p', { class: 'footer' }, h('a', { href: '/panduan/' }, 'Panduan'), ' · ', h('a', { href: '/privasi' }, 'Privasi'), ' · ', h('a', { href: '/terma' }, 'Terma')));
 }
 
+daftarSW();
 boot();

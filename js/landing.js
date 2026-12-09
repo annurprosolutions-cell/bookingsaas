@@ -1,0 +1,24 @@
+// Landing S-01 dan halaman dasar: /?demo terus ke demo, harga dan pautan sokongan dari config.js
+(function () {
+  if (new URLSearchParams(location.search).has('demo')) {
+    location.replace('/demo/');
+    return;
+  }
+  const C = window.ANNUR_CONFIG || {};
+  const rm = (n) => 'RM' + Number(n).toLocaleString('en-MY');
+  document.querySelectorAll('.harga-bulan').forEach((el) => C.hargaBulan && (el.textContent = rm(C.hargaBulan)));
+  document.querySelectorAll('.harga-tahun').forEach((el) => C.hargaTahun && (el.textContent = rm(C.hargaTahun)));
+  document.querySelectorAll('.sokongan').forEach((el) => {
+    const links = [];
+    if (C.supportWhatsapp) links.push(['WhatsApp sokongan', 'https://wa.me/' + String(C.supportWhatsapp).replace(/[^0-9]/g, '')]);
+    if (C.supportEmail) links.push([C.supportEmail, 'mailto:' + C.supportEmail]);
+    for (const [t, href] of links) {
+      el.append(' · ');
+      const a = document.createElement('a');
+      a.href = href;
+      a.textContent = t;
+      if (href.startsWith('http')) a.rel = 'noopener';
+      el.append(a);
+    }
+  });
+})();

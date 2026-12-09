@@ -214,7 +214,8 @@ export async function studioPage(request, env, d, slug) {
     `<meta property="og:description" content="${escapeHtml(desc)}">`,
     `<meta property="og:url" content="${escapeHtml(origin + '/' + slug)}">`,
     img ? `<meta property="og:image" content="${escapeHtml(img)}">` : '',
-    `<link rel="manifest" href="/${slug}/manifest.webmanifest">`
+    `<link rel="manifest" href="/${slug}/manifest.webmanifest">`,
+    `<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">`
   ].filter(Boolean).join('\n  ');
   html = html.replace('<!--ANNUR_HEAD-->', head).replace('<!--ANNUR_DATA-->', `<script type="application/json" id="annur-data">${safeJson(cfg)}</script>`);
   return new Response(html, { status: 200, headers: htmlHeaders() });
@@ -237,7 +238,13 @@ export async function studioManifest(request, env, d, slug) {
     display: 'standalone',
     background_color: '#F6FAFE',
     theme_color: warna,
-    lang: 'ms'
+    lang: 'ms',
+    icons: [
+      ...(/^https:\/\//.test(s.logo_url || '') ? [{ src: s.logo_url, sizes: 'any', purpose: 'any' }] : []),
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+    ]
   };
   return new Response(JSON.stringify(m), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=300', ...SECURITY_HEADERS } });
 }

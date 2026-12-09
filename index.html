@@ -3,21 +3,125 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Annur Booking</title>
-  <meta name="description" content="Sistem tempahan slot untuk studio fotografi Raya. Data tempahan kekal dalam Google Sheet milik studio.">
+  <title>Annur Booking | Sistem tempahan slot studio fotografi</title>
+  <meta name="description" content="Halaman tempahan slot sendiri untuk studio fotografi. Tiada double booking, urus dari telefon, data pelanggan kekal dalam Google Sheet milik studio. Percubaan percuma 14 hari.">
   <meta name="theme-color" content="#2563EB">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Annur Booking: tempahan slot studio fotografi">
+  <meta property="og:description" content="Halaman tempahan sendiri, tiada double booking, data dalam Google Sheet anda. Cuba 14 hari percuma.">
+  <meta property="og:image" content="/img/skrin-utama.jpg">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script src="/config.js"></script>
+  <script src="/js/landing.js" defer></script>
 </head>
-<body>
+<body class="landing">
+  <header class="l-top">
+    <a class="l-brand" href="/"><img src="/icons/icon-192.png" alt="" width="32" height="32"><b>Annur Booking</b></a>
+    <a class="l-login" href="/daftar/">Log masuk</a>
+  </header>
+
   <main>
-    <header class="brandbar"><div class="mark" aria-hidden="true">A</div><b>Annur Booking</b></header>
-    <h1>Tempahan slot studio fotografi, terus dari telefon</h1>
-    <p class="muted">Halaman tempahan sendiri untuk studio anda. Data pelanggan kekal dalam Google Sheet milik anda.</p>
-    <div class="card stack">
+    <section class="l-hero">
+      <div class="l-hero-teks">
+      <h1>Tempahan slot studio, tanpa serabut WhatsApp</h1>
+      <p class="l-lead">Pelanggan pilih tarikh dan slot sendiri di halaman tempahan studio anda. Sistem jaga supaya satu slot tidak ditempah dua kali. Semua rekod masuk terus ke Google Sheet milik anda.</p>
+      <div class="l-cta">
+        <a class="btn" href="/daftar/">Mula percubaan percuma 14 hari</a>
+        <a class="btn secondary" href="/demo/">Cuba demo dulu</a>
+      </div>
+      <p class="caption">Tiada kad kredit. Setup lebih kurang 5 minit dengan akaun Google.</p>
+      </div>
+      <figure class="l-phone"><img src="/img/skrin-utama.jpg" alt="Contoh halaman tempahan studio di telefon" width="360" height="720"></figure>
+    </section>
+
+    <section class="l-sect">
+      <h2>Masalah biasa musim Raya</h2>
+      <ul class="l-list masalah">
+        <li>Ratusan mesej WhatsApp bertanya "slot pukul 10 ada lagi?"</li>
+        <li>Dua keluarga datang untuk slot yang sama sebab tersalah catat</li>
+        <li>Senarai tempahan bersepah antara buku, chat dan spreadsheet</li>
+        <li>Susah nak tahu siapa sudah bayar deposit</li>
+      </ul>
+    </section>
+
+    <section class="l-sect">
+      <h2>Apa yang anda dapat</h2>
+      <div class="l-feat">
+        <img src="/img/skrin-tarikh.jpg" alt="Kalendar pilih tarikh dengan hari special dan tarikh tutup" width="360" height="720" loading="lazy">
+        <div>
+          <h3>Halaman tempahan sendiri</h3>
+          <p>Alamat seperti <b>booking.annurpro.com/namastudio</b>. Pelanggan pilih tarikh, slot dan add-on, kemudian terima Ref ID. Harga hari biasa dan hari special dikira automatik.</p>
+        </div>
+      </div>
+      <div class="l-feat kanan">
+        <img src="/img/skrin-dashboard.jpg" alt="Dashboard tempahan harian studio" width="360" height="720" loading="lazy">
+        <div>
+          <h3>Dashboard dari telefon</h3>
+          <p>Lihat tempahan hari ini, tukar status (Pending, Deposit, Selesai, Cancel), edit slot, terus WhatsApp pelanggan. Cancel melepaskan slot serta-merta.</p>
+        </div>
+      </div>
+      <div class="l-feat">
+        <img src="/img/skrin-tetapan.jpg" alt="Halaman tetapan studio" width="360" height="720" loading="lazy">
+        <div>
+          <h3>Tetapan tanpa IT</h3>
+          <p>Ubah harga, slot, add-on, banner, warna jenama, hari special dan tarikh tutup. Perubahan terus nampak di halaman pelanggan.</p>
+        </div>
+      </div>
+      <ul class="l-list tick">
+        <li>Tiada double booking, walaupun ramai tempah serentak</li>
+        <li>Data tempahan dalam Google Sheet milik anda, bukan dalam server kami</li>
+        <li>Pelanggan semak status guna Ref ID dan nombor telefon</li>
+        <li>Review pelanggan, diluluskan oleh anda dahulu</li>
+        <li>Boleh dipasang ke skrin utama telefon</li>
+        <li>Muat turun CSV untuk Excel</li>
+      </ul>
+    </section>
+
+    <section class="l-sect" id="harga">
+      <h2>Harga</h2>
+      <p class="muted">Semua ciri termasuk dalam kedua-dua pelan. Mula dengan percubaan percuma 14 hari.</p>
+      <div class="l-price">
+        <div class="card">
+          <h3>Bulanan</h3>
+          <p class="l-amount"><span class="harga-bulan">RM100</span><small> / bulan</small></p>
+          <a class="btn secondary beli" href="/daftar/">Mula percubaan</a>
+        </div>
+        <div class="card pilihan">
+          <span class="badge b-ok">Jimat 2 bulan</span>
+          <h3>Tahunan</h3>
+          <p class="l-amount"><span class="harga-tahun">RM1,000</span><small> / tahun</small></p>
+          <a class="btn beli" href="/daftar/">Mula percubaan</a>
+        </div>
+      </div>
+      <p class="caption">Bayaran melalui BCL (FPX, kad). Licence dilanjutkan automatik selepas bayaran berjaya.</p>
+    </section>
+
+    <section class="l-sect" id="soalan">
+      <h2>Soalan lazim</h2>
+      <details class="sect"><summary>Data pelanggan saya disimpan di mana?</summary><div class="body"><p>Dalam Google Sheet yang dicipta dalam Google Drive anda sendiri. Kami hanya diberi akses kepada fail yang dicipta oleh sistem ini (skop <i>drive.file</i>), bukan seluruh Drive anda. Server kami tidak menyimpan nama atau nombor telefon pelanggan anda.</p></div></details>
+      <details class="sect"><summary>Perlu install apa-apa?</summary><div class="body"><p>Tidak. Semua berjalan dalam pelayar telefon atau komputer. Anda boleh pasang ke skrin utama jika mahu.</p></div></details>
+      <details class="sect"><summary>Apa jadi bila percubaan tamat?</summary><div class="body"><p>Halaman tempahan berhenti menerima tempahan baharu sehingga anda melanggan. Data dalam Google Sheet kekal milik anda dan tidak dipadam.</p></div></details>
+      <details class="sect"><summary>Boleh terima deposit?</summary><div class="body"><p>Ya. Tetapkan jumlah deposit, arahan bayaran dan pautan bayaran anda. Arahan dipaparkan kepada pelanggan selepas tempahan dibuat, dan anda tandakan status Deposit di dashboard.</p></div></details>
+      <details class="sect"><summary>Boleh guna selain musim Raya?</summary><div class="body"><p>Boleh. Slot, harga dan waktu operasi boleh diubah ikut keperluan studio anda sepanjang tahun.</p></div></details>
+      <details class="sect"><summary>Macam mana kalau saya nak berhenti?</summary><div class="body"><p>Tidak perlu buat apa-apa, licence tamat sendiri. Anda juga boleh padam akaun dari dashboard. Google Sheet anda kekal dalam Drive anda.</p></div></details>
+    </section>
+
+    <section class="l-sect l-akhir">
+      <h2>Sedia untuk musim tempahan?</h2>
       <a class="btn" href="/daftar/">Mula percubaan percuma 14 hari</a>
-      <p class="caption mb0">Laman utama penuh sedang dibina.</p>
-    </div>
+    </section>
   </main>
-  <p class="footer">AnnurPro Solutions</p>
+
+  <footer class="l-foot">
+    <nav><a href="/privasi/">Privasi</a> · <a href="/terma/">Terma</a> · <a href="/demo/">Demo</a><span class="sokongan"></span></nav>
+    <p>Annur Booking oleh AnnurPro Solutions</p>
+  </footer>
+
+  <div class="l-sticky"><a class="btn" href="/daftar/">Cuba percuma 14 hari</a></div>
 </body>
 </html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dasar Privasi | Annur Booking</title>
+  <meta name="description" content="Dasar privasi Annur Booking: data apa yang disimpan, di mana, dan hak anda.">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script src="/config.js"></script>
+  <script src="/js/landing.js" defer></script>
+</head>
+<body class="dasar">
+  <header class="l-top">
+    <a class="l-brand" href="/"><img src="/icons/icon-192.png" alt="" width="32" height="32"><b>Annur Booking</b></a>
+    <a class="l-login" href="/terma/">Terma</a>
+  </header>
+  <main>
+    <h1>Dasar Privasi</h1>
+    <p class="caption">Berkuat kuasa: 09/12/2026</p>
+    <p>Annur Booking ialah sistem tempahan slot untuk studio fotografi, dikendalikan oleh AnnurPro Solutions ("kami"). Dasar ini menerangkan data yang kami proses, bagi pemilik studio dan bagi pelanggan yang membuat tempahan.</p>
+
+    <h2>1. Peranan setiap pihak (PDPA 2010)</h2>
+    <ul>
+      <li><b>Studio</b> ialah pengguna data bagi maklumat pelanggannya. Studio menentukan apa yang dikumpul dan bagaimana ia digunakan.</li>
+      <li><b>Kami</b> menyediakan perisian. Maklumat tempahan pelanggan dihantar terus ke Google Sheet milik studio dan tidak disimpan dalam pangkalan data kami.</li>
+      <li>Pelanggan yang mahu mengakses, membetulkan atau memadam data tempahan hendaklah menghubungi studio berkenaan.</li>
+    </ul>
+
+    <h2>2. Data pelanggan studio (borang tempahan)</h2>
+    <p>Borang tempahan mengumpul nama, nombor telefon, emel (pilihan), tarikh dan slot, bilangan pax, add-on dan catatan. Tujuan: mengurus tempahan anda dengan studio. Data ini ditulis ke Google Sheet milik studio. Pelayan kami hanya memprosesnya semasa tempahan dihantar. Untuk mengelak spam dan menyemak status, kami menyimpan sementara cincangan (hash) nombor telefon dalam memori, bukan nombor itu sendiri.</p>
+    <p>Pelayar anda menyimpan pilihan tempahan terakhir dan Ref ID dalam storan tempatan peranti anda supaya mudah disemak semula. Anda boleh padamnya dengan mengosongkan data laman dalam pelayar.</p>
+
+    <h2>3. Data pemilik studio</h2>
+    <ul>
+      <li>Emel akaun Google dan nama studio: untuk log masuk, akaun dan licence.</li>
+      <li>Alamat halaman (slug), ID Google Sheet dan status sambungan.</li>
+      <li>Token akses Google (refresh token) yang disulitkan (AES-256-GCM): supaya sistem boleh menulis tempahan ke Sheet anda.</li>
+      <li>Rekod licence dan bayaran (nombor order, pelan, jumlah, tarikh) daripada BCL: untuk melanjutkan licence. Kami tidak menerima atau menyimpan maklumat kad atau akaun bank.</li>
+    </ul>
+
+    <h2>4. Penggunaan data Google</h2>
+    <p>Annur Booking meminta skop <b>openid</b>, <b>email</b> dan <b>https://www.googleapis.com/auth/drive.file</b>. Skop <i>drive.file</i> hanya memberi akses kepada fail yang dicipta oleh Annur Booking (Google Sheet studio anda), bukan fail lain dalam Google Drive anda.</p>
+    <p>Data daripada Google digunakan semata-mata untuk mencipta dan mengemas kini Google Sheet tempahan studio anda, dan memaparkan maklumat studio kepada pelanggan anda. Kami tidak menjual data ini, tidak menggunakannya untuk iklan, dan tidak membenarkan manusia membacanya kecuali dengan kebenaran anda, untuk keselamatan, atau jika dikehendaki undang-undang.</p>
+    <p lang="en"><b>Google API Services User Data Policy:</b> Annur Booking's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+    <h2>5. Pihak ketiga</h2>
+    <ul>
+      <li><b>Google</b> (log masuk, Google Sheets dan Drive).</li>
+      <li><b>Cloudflare</b> (hosting, perlindungan anti-spam Turnstile).</li>
+      <li><b>BCL</b> (pemprosesan bayaran langganan).</li>
+    </ul>
+
+    <h2>6. Tempoh simpanan</h2>
+    <ul>
+      <li>Data tempahan kekal dalam Sheet studio selagi studio mahu. Kami cadangkan studio memadam atau mengarkib tempahan musim lepas selepas 12 bulan.</li>
+      <li>Bila pemilik memadam akaun, alamat studio, ID Sheet dan token Google dipadam dan akses Google ditarik balik. Rekod licence dan penanda percubaan untuk emel itu dikekalkan supaya baki licence berbayar tidak hilang dan percubaan percuma tidak diulang.</li>
+      <li>Log webhook bayaran disimpan 90 hari.</li>
+    </ul>
+
+    <h2>7. Keselamatan</h2>
+    <p>Sambungan disulitkan (HTTPS), token Google disulitkan, sesi log masuk tamat selepas 14 hari, dan input disaring untuk mengelak suntikan formula ke dalam Sheet.</p>
+
+    <h2>8. Hubungi kami</h2>
+    <p>Soalan tentang dasar ini boleh diajukan kepada AnnurPro Solutions<span class="sokongan"></span>.</p>
+  </main>
+  <footer class="l-foot"><nav><a href="/">Utama</a> · <a href="/terma/">Terma</a></nav><p>Annur Booking oleh AnnurPro Solutions</p></footer>
+</body>
+</html>

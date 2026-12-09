@@ -190,3 +190,15 @@ test('kod Google tamat/digunakan semula: mesej login biasa, bukan "sambungan ter
   assert.equal(r2.status, 503);
   assert.equal(r2.j.kod, 'belum-setup');
 });
+
+test('log keluar membatalkan token lama di server (semua peranti)', async () => {
+  const { setupStudio, call } = await import('./helpers.mjs');
+  const s = await setupStudio();
+  assert.equal((await call(s.env, s.g, '/api/admin/bookings', { token: s.sesi })).status, 200);
+  assert.equal((await call(s.env, s.g, '/api/auth/logout', { method: 'POST', body: {}, token: s.sesi })).status, 200);
+  assert.equal((await call(s.env, s.g, '/api/admin/bookings', { token: s.sesi })).status, 401);
+  // Log masuk semula memberi token baharu yang sah
+  const { login } = await import('./helpers.mjs');
+  const baru = (await login(s.env, s.g)).j.sesi;
+  assert.equal((await call(s.env, s.g, '/api/admin/bookings', { token: baru })).status, 200);
+});

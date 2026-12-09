@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Panduan Studio | Annur Booking</title>
+  <meta name="description" content="Panduan langkah demi langkah untuk pemilik studio: daftar, urus tempahan, tetapan dan langganan Annur Booking.">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script src="/config.js"></script>
+  <script src="/js/landing.js" defer></script>
+</head>
+<body class="dasar panduan">
+  <header class="l-top">
+    <a class="l-brand" href="/"><img src="/icons/icon-192.png" alt="" width="32" height="32"><b>Annur Booking</b></a>
+    <a class="l-login" href="/panduan/panduan-annur-booking.pdf" download>PDF</a>
+  </header>
+  <main>
+    <h1>Panduan Pemilik Studio</h1>
+    <p class="caption">Versi 0.7 · Kemas kini 09/12/2026</p>
+    <nav class="card flat" aria-label="Kandungan">
+      <ol>
+        <li><a href="#daftar">Daftar dan setup (5 minit)</a></li>
+        <li><a href="#kongsi">Kongsi pautan tempahan</a></li>
+        <li><a href="#tempahan">Urus tempahan</a></li>
+        <li><a href="#tetapan">Tukar tetapan</a></li>
+        <li><a href="#review">Review pelanggan</a></li>
+        <li><a href="#sheet">Google Sheet anda</a></li>
+        <li><a href="#langgan">Langganan dan pembayaran</a></li>
+        <li><a href="#masalah">Bila ada masalah</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="daftar">1. Daftar dan setup</h2>
+    <ol>
+      <li>Buka <b>booking.annurpro.com/daftar</b> dan tekan <b>Teruskan dengan Google</b>.</li>
+      <li>Pilih akaun Google studio. Bila Google tanya kebenaran, <b>tanda kotak Google Drive</b>. Sistem hanya boleh melihat fail yang ia cipta sendiri, bukan fail lain dalam Drive anda.</li>
+      <li>Isi 5 langkah: nama dan pautan (contoh <i>namastudio</i>), WhatsApp dan lokasi, warna dan gambar, harga dan slot, kemudian semak dan tekan <b>Terbitkan</b>.</li>
+      <li>Sistem cipta Google Sheet "Annur Booking - Nama Studio" dalam Drive anda. Percubaan percuma 14 hari bermula.</li>
+    </ol>
+    <p class="notice info">Pautan studio tidak boleh ditukar selepas diterbitkan. Pilih nama yang ringkas.</p>
+
+    <h2 id="kongsi">2. Kongsi pautan tempahan</h2>
+    <p>Di dashboard, tekan ikon mata untuk lihat halaman pelanggan, atau tab <b>Akaun</b> untuk salin pautan dan kongsi ke WhatsApp. Letak pautan di bio Instagram, status WhatsApp dan Facebook.</p>
+    <figure class="pg-img"><img src="/img/skrin-utama.jpg" alt="Halaman tempahan pelanggan" width="360" height="720" loading="lazy"><figcaption>Halaman yang pelanggan nampak</figcaption></figure>
+    <p>Pelanggan pilih tarikh, slot dan add-on, isi nama dan telefon, kemudian dapat <b>Ref ID</b> (contoh AB-7KQ2MX). Mereka boleh tekan butang WhatsApp untuk hantar butiran kepada anda, dan semak status kemudian guna Ref ID + nombor telefon.</p>
+
+    <h2 id="tempahan">3. Urus tempahan</h2>
+    <figure class="pg-img"><img src="/img/skrin-dashboard.jpg" alt="Dashboard tempahan harian" width="360" height="720" loading="lazy"><figcaption>Tab Tempahan, paparan harian</figcaption></figure>
+    <ul>
+      <li><b>Harian:</b> pilih tarikh dengan anak panah. Ringkasan di atas tunjuk bilangan tempahan, pax dan jumlah RM.</li>
+      <li><b>Tukar status</b> guna dropdown: Pending (baru), Deposit (deposit diterima), Selesai, Cancel.</li>
+      <li><b>Cancel</b> terus membuka semula slot untuk pelanggan lain. Rekod asal kekal.</li>
+      <li><b>Edit</b>: tukar nama, telefon, tarikh atau slot. Harga slot dikira semula. Slot yang penuh tidak boleh dipilih.</li>
+      <li><b>Senarai penuh</b>: cari ikut nama, telefon atau Ref. Tekan <b>Muat turun CSV</b> untuk buka dalam Excel.</li>
+      <li>Tekan nombor telefon untuk call, atau <b>WhatsApp</b> untuk mesej pelanggan.</li>
+    </ul>
+
+    <h2 id="tetapan">4. Tukar tetapan</h2>
+    <figure class="pg-img"><img src="/img/skrin-tetapan.jpg" alt="Halaman tetapan" width="360" height="720" loading="lazy"><figcaption>Tab Tetapan</figcaption></figure>
+    <ul>
+      <li><b>Terima tempahan baharu</b>: matikan untuk tutup sementara (contoh slot sudah habis).</li>
+      <li><b>Profil</b>: nama, tajuk, ticker (teks bergerak), WhatsApp, alamat, Google Maps, waktu operasi, terma studio.</li>
+      <li><b>Jenama</b>: warna dan logo. Sistem beri amaran jika warna terlalu terang untuk dibaca.</li>
+      <li><b>Banner</b>: pautan gambar. Untuk Google Drive, set fail kepada "Sesiapa yang ada pautan".</li>
+      <li><b>Harga dan add-on</b>: harga hari biasa, hari special, deposit, arahan bayaran deposit, pautan bayaran.</li>
+      <li><b>Slot</b>: tambah, susun, nyahaktif, kapasiti. Slot yang sudah ada tempahan tidak boleh dibuang, hanya dinyahaktifkan.</li>
+      <li><b>Hari special</b> (harga special, warna kuning di kalendar) dan <b>Tarikh tutup</b> (kelabu, tidak boleh ditempah).</li>
+    </ul>
+    <p>Tekan <b>Simpan</b> pada setiap bahagian. Perubahan terus nampak di halaman pelanggan.</p>
+
+    <h2 id="review">5. Review pelanggan</h2>
+    <p>Pelanggan tulis review di halaman studio. Review <b>tidak dipaparkan</b> sehingga anda tekan <b>Lulus</b> di tab Review. Anda juga boleh Tolak atau Padam.</p>
+
+    <h2 id="sheet">6. Google Sheet anda</h2>
+    <ul>
+      <li>Semua tempahan disimpan dalam tab <b>Tempahan</b>. Anda pemilik penuh fail ini.</li>
+      <li>Boleh dibaca dan dikongsi dengan staf seperti Sheet biasa.</li>
+      <li><b>Jangan</b> ubah atau padam baris header (baris 1), jangan tukar nama tab, jangan padam lajur. Ubah tetapan melalui dashboard.</li>
+      <li>Jika anda tukar status terus dalam Sheet, dashboard dikemas kini dalam masa 5 minit.</li>
+      <li>Cadangan: arkib atau padam tempahan musim lepas selepas 12 bulan (PDPA).</li>
+    </ul>
+
+    <h2 id="langgan">7. Langganan dan pembayaran</h2>
+    <ul>
+      <li>Percubaan 14 hari. Notis muncul di dashboard bila tinggal 7 hari dan 3 hari.</li>
+      <li>Pelan <span class="harga-bulan">RM100</span>/bulan atau <span class="harga-tahun">RM1,000</span>/tahun. Tekan <b>Langgan</b> di dashboard.</li>
+      <li>Di borang bayaran, isi <b>emel Google yang sama</b> dengan akaun studio. Licence dilanjutkan automatik dalam seminit.</li>
+      <li>Bayar awal tidak rugi: hari baki dikekalkan dan bulan baharu ditambah selepas tarikh tamat.</li>
+      <li>Selepas licence berbayar tamat ada tempoh tangguh 7 hari. Selepas itu halaman tempahan ditutup, tetapi dashboard masih boleh dibaca dan CSV masih boleh dimuat turun.</li>
+    </ul>
+
+    <h2 id="masalah">8. Bila ada masalah</h2>
+    <dl class="faq">
+      <dt>Dashboard tunjuk "Sambungan Google terputus"</dt>
+      <dd>Tekan <b>Sambung semula</b> dan log masuk dengan akaun Google yang sama, tanda kotak Drive. Ini berlaku jika akses ditarik balik di tetapan akaun Google.</dd>
+      <dt>"Sheet tidak dijumpai" atau Sheet dalam Tong Sampah</dt>
+      <dd>Pulihkan Sheet dari Tong Sampah Google Drive. Jangan cipta salinan baharu.</dd>
+      <dt>Sudah bayar tetapi licence belum aktif</dt>
+      <dd>Pastikan emel di borang bayaran sama dengan emel Google studio. Jika masih tidak aktif selepas 10 minit, hantar nombor order kepada sokongan<span class="sokongan"></span>.</dd>
+      <dt>Pelanggan kata slot penuh tetapi saya rasa kosong</dt>
+      <dd>Semak tab Tempahan untuk tarikh itu. Tempahan berstatus Cancel tidak mengambil slot. Semak juga slot itu aktif dan tarikh tidak ditutup.</dd>
+      <dt>Nak padam akaun</dt>
+      <dd>Tab Akaun > Padam akaun. Pautan studio dilepaskan dan akses Google ditarik balik. Google Sheet anda kekal dalam Drive.</dd>
+    </dl>
+  </main>
+  <footer class="l-foot"><nav><a href="/">Utama</a> · <a href="/privasi/">Privasi</a> · <a href="/terma/">Terma</a></nav><p>Annur Booking oleh AnnurPro Solutions</p></footer>
+</body>
+</html>

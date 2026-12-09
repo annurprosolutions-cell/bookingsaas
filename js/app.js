@@ -269,7 +269,7 @@ function viewAkaun(el) {
       h('h2', {}, 'Zon bahaya'),
       h('p', { class: 'muted small' }, 'Putuskan sambungan dan padam akaun Annur Booking. Google Sheet anda tidak dipadam.'),
       h('button', { class: 'btn secondary', type: 'button', onclick: deleteFlow }, icon('trash'), 'Padam akaun')),
-    h('button', { class: 'btn ghost', type: 'button', onclick: goLogin }, icon('sign-out'), 'Log keluar'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await api('/api/auth/logout', { method: 'POST', body: {} }); goLogin(); } }, icon('sign-out'), 'Log keluar (semua peranti)'),
     h('p', { class: 'footer' }, h('a', { href: '/panduan/' }, 'Panduan'), ' · ', h('a', { href: '/privasi' }, 'Privasi'), ' · ', h('a', { href: '/terma' }, 'Terma')));
 }
 

@@ -1,7 +1,7 @@
 // Service worker Annur Booking (F-13, IPD 6.1)
 // - Shell statik (CSS, JS, fon, ikon) dicache; laman HTML guna rangkaian dahulu, cache sebagai sandaran luar talian.
 // - TIDAK sekali-kali cache /api/*, /bcl/*, /platform/* atau respons yang bukan 200 / hasil redirect.
-const VERSI = '0.6.0';
+const VERSI = '0.7.0';
 const SHELL = 'annur-shell-' + VERSI;
 const HALAMAN = 'annur-halaman-' + VERSI;
 const PRECACHE = [

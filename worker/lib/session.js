@@ -7,8 +7,9 @@ import { getTenant } from '../registry.js';
 
 export const SESSION_DAYS = 14;
 
-export function issueSession(env, { tid, email }, nowMs = Date.now()) {
-  return signSession({ tid, email, exp: Math.floor(nowMs / 1000) + SESSION_DAYS * 86400 }, env.SESSION_SECRET);
+// sv = versi sesi tenant. Log keluar menaikkan tenant.sv, jadi semua token lama terus tidak sah (dibatalkan di server).
+export function issueSession(env, { tid, email, sv = 0 }, nowMs = Date.now()) {
+  return signSession({ tid, email, sv, exp: Math.floor(nowMs / 1000) + SESSION_DAYS * 86400 }, env.SESSION_SECRET);
 }
 
 export async function readSession(request, env, nowMs = Date.now()) {
@@ -24,7 +25,7 @@ export async function requireTenant(request, env, deps, { allowDraft = false, re
   const s = await readSession(request, env, deps.now());
   if (!s) throw new HttpError(401, 'sesi-tidak-sah', 'Sila log masuk semula.');
   const tenant = await getTenant(env, s.tid);
-  if (!tenant || tenant.ownerEmail !== s.email) throw new HttpError(401, 'sesi-tidak-sah', 'Sila log masuk semula.');
+  if (!tenant || tenant.ownerEmail !== s.email || (s.sv || 0) !== (tenant.sv || 0)) throw new HttpError(401, 'sesi-tidak-sah', 'Sila log masuk semula.');
   if (requireActive && tenant.status !== 'aktif') throw new HttpError(403, 'digantung', 'Akaun studio ini digantung. Hubungi sokongan.');
   if (!allowDraft && !tenant.slug) throw new HttpError(409, 'perlu-setup', 'Sila lengkapkan setup studio dahulu.');
   return { sesi: s, tenant };

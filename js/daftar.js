@@ -77,7 +77,8 @@ function notice(level, text, ...extra) {
 function logoutLink() {
   return h('button', {
     class: 'btn ghost small', type: 'button',
-    onclick: () => {
+    onclick: async () => {
+      await api('/api/auth/logout', { method: 'POST', body: {} });
       store.clearSession();
       renderLogin();
     }

@@ -131,12 +131,20 @@ export async function authGoogle(request, env, deps) {
     }
   }
 
-  const sesi = await issueSession(env, { tid: tenant.tid, email }, now);
+  const sesi = await issueSession(env, { tid: tenant.tid, email, sv: tenant.sv || 0 }, now);
   return json({ ok: true, sesi, email, perluSetup: !tenant.slug });
 }
 
 // POST /api/auth/logout (sesi tanpa keadaan: klien buang token)
-export function authLogout() {
+// POST /api/auth/logout: batalkan SEMUA sesi akaun ini di server (naikkan versi sesi)
+export async function authLogout(request, env, deps) {
+  let t;
+  try {
+    t = await requireTenant(request, env, deps, { allowDraft: true, requireActive: false });
+  } catch {
+    return json({ ok: true }); // sesi sudah tidak sah: tiada apa untuk dibatalkan
+  }
+  await putTenant(env, { ...t.tenant, sv: (t.tenant.sv || 0) + 1 });
   return json({ ok: true });
 }
 

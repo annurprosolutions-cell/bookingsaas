@@ -100,7 +100,27 @@ function hideBoot() {
   setTimeout(() => b.remove(), 400);
 }
 
+// Config disegar di latar jika halaman terbuka lebih 60 saat (selaras dengan cache server)
+let cfgAt = Date.now();
+async function segarConfig() {
+  if (Date.now() - cfgAt < 60000) return;
+  cfgAt = Date.now();
+  try {
+    const r = await fetch(`/api/public/${encodeURIComponent(slug)}/config`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && j.ok) {
+      C = j;
+      applyBrand(C.studio.warna_utama);
+      if (['', 'memo', 'review'].includes(location.hash.replace(/^#\/?/, ''))) route();
+    }
+  } catch {
+    /* kekal guna config sedia ada */
+  }
+}
+
 function route() {
+  segarConfig();
   const r = location.hash.replace(/^#\/?/, '');
   document.body.classList.remove('ada-actionbar');
   document.body.classList.toggle('tanpa-wa', r === 'berjaya');
@@ -108,7 +128,7 @@ function route() {
     renderNav(null);
     return renderTertutup();
   }
-  const views = { '': home, memo, tarikh: viewTarikh, slot: viewSlot, butiran: viewButiran, berjaya: viewBerjaya, status: viewStatus };
+  const views = { '': home, memo, tarikh: viewTarikh, slot: viewSlot, butiran: viewButiran, berjaya: viewBerjaya, status: viewStatus, review: viewReview };
   const fn = views[r] || home;
   renderNav(r);
   fn();
@@ -130,7 +150,7 @@ function renderNav(r) {
   }
   const item = (to, ic, label, aktif) => h('a', { href: '#/' + to, 'aria-current': aktif ? 'page' : null }, icon(ic), label);
   const tempah = ['memo', 'tarikh', 'slot', 'butiran', 'berjaya'].includes(r);
-  clear(nav, item('', 'house', 'Utama', r === ''), item('memo', 'calendar-blank', 'Tempah', tempah), item('status', 'ticket', 'Status', r === 'status'));
+  clear(nav, item('', 'house', 'Utama', r === ''), item('memo', 'calendar-blank', 'Tempah', tempah), item('status', 'ticket', 'Status', r === 'status'), item('review', 'star', 'Review', r === 'review'));
   nav.hidden = false;
   renderWa();
 }
@@ -252,11 +272,91 @@ function home() {
     h('div', { class: 'page' },
       C.ada_slot ? null : notice('info', 'Studio belum membuka slot tempahan. Sila hubungi studio melalui WhatsApp.'),
       waktu.length ? h('div', { class: 'card' }, h('h2', {}, 'Waktu operasi'), h('dl', { class: 'waktu' }, waktu.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))) : null,
+      reviewRingkas(),
       s.alamat || s.maps_url ? h('div', { class: 'card stack' },
         h('h2', {}, 'Lokasi'),
         s.alamat ? h('div', { class: 'info-row' }, icon('map-pin'), h('div', { class: 'pre' }, s.alamat)) : null,
         s.maps_url ? h('a', { class: 'btn secondary', href: s.maps_url, target: '_blank', rel: 'noopener' }, icon('map-pin'), 'Buka Google Maps') : null) : null,
       footer()));
+}
+
+const bintang = (n) => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
+
+function reviewItem(r) {
+  return h('div', { class: 'rv-pub' },
+    h('div', { class: 'head-row mb0' }, h('b', {}, r.nama), h('span', { class: 'stars', 'aria-label': `${r.bintang} bintang` }, bintang(r.bintang))),
+    h('div', { class: 'komen' }, r.komen),
+    h('div', { class: 'caption' }, fmtTarikh(r.tarikh)));
+}
+
+function reviewRingkas() {
+  const rv = C.reviews || { jumlah: 0, senarai: [] };
+  if (!rv.jumlah) return null;
+  return h('div', { class: 'card' },
+    h('div', { class: 'head-row' }, h('h2', {}, 'Review pelanggan'), h('span', { class: 'purata' }, h('span', { class: 'stars' }, '★'), h('b', {}, String(rv.purata)), h('span', { class: 'caption' }, `(${rv.jumlah})`))),
+    rv.senarai.slice(0, 2).map(reviewItem),
+    h('a', { class: 'btn ghost small', href: '#/review' }, 'Lihat semua review', icon('arrow-right')));
+}
+
+// ---------------------------------------------------------------------------------------------
+// S-18 Review awam: hanya LULUS dipaparkan; review baharu menunggu kelulusan studio
+// ---------------------------------------------------------------------------------------------
+function viewReview() {
+  const rv = C.reviews || { jumlah: 0, purata: null, senarai: [] };
+  const f = { bintang: 0, nama: '', komen: '' };
+  const pilih = h('div', { class: 'bintang-pilih', role: 'group', 'aria-label': 'Bilangan bintang' });
+  const renderBintang = () => clear(pilih, [1, 2, 3, 4, 5].map((n) => h('button', {
+    type: 'button', 'aria-pressed': String(n <= f.bintang), 'aria-label': `${n} bintang`,
+    onclick: () => { f.bintang = n; renderBintang(); }
+  }, '★')));
+  renderBintang();
+  const nama = h('input', { id: 'r-nama', type: 'text', maxlength: 40, autocomplete: 'given-name' });
+  const komen = h('textarea', { id: 'r-komen', maxlength: 500, rows: 4 });
+  nama.addEventListener('input', () => { f.nama = nama.value; });
+  komen.addEventListener('input', () => { f.komen = komen.value; });
+  const tsBox = h('div', { class: 'ts-wrap' });
+  const msg = h('div', {});
+  const btn = h('button', { class: 'btn', type: 'submit' }, 'Hantar review');
+  const form = h('form', { class: 'card stack', novalidate: true },
+    h('h2', {}, 'Tulis review'),
+    pilih,
+    h('div', { class: 'field mb0' }, h('label', { for: 'r-nama' }, 'Nama'), nama),
+    h('div', { class: 'field mb0' }, h('label', { for: 'r-komen' }, 'Komen'), komen),
+    tsBox, msg, btn);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!f.bintang || !f.nama.trim() || !f.komen.trim()) {
+      clear(msg, notice('warning', 'Sila pilih bintang dan isi nama serta komen.'));
+      return;
+    }
+    if (!tsToken) {
+      clear(msg, notice('warning', 'Sila tunggu pengesahan anti-spam selesai.'));
+      return;
+    }
+    setBusy(btn, true, 'Menghantar...');
+    let j;
+    try {
+      const r = await fetch(`/api/public/${encodeURIComponent(slug)}/reviews`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, turnstile: tsToken }) });
+      j = await r.json();
+    } catch {
+      j = { ok: false, mesej: 'Gagal, cuba lagi.' };
+    }
+    setBusy(btn, false);
+    resetTurnstile();
+    if (!j.ok) {
+      clear(msg, notice('warning', j.mesej || 'Gagal, cuba lagi.'));
+      return;
+    }
+    clear(form, h('div', { class: 'success-mark' }, icon('check', 'ic ic-xl')), h('p', { class: 'center' }, j.mesej));
+  });
+  clear(app, h('div', { class: 'page' },
+    h('h1', {}, 'Review'),
+    rv.jumlah
+      ? h('div', { class: 'card' }, h('div', { class: 'purata' }, h('span', { class: 'num' }, String(rv.purata)), h('span', { class: 'stars' }, bintang(Math.round(rv.purata))), h('span', { class: 'caption' }, `${rv.jumlah} review`)), rv.senarai.map(reviewItem))
+      : h('div', { class: 'card flat center muted' }, 'Belum ada review. Jadilah yang pertama.'),
+    form,
+    footer()));
+  loadTurnstile(tsBox);
 }
 
 // ---------------------------------------------------------------------------------------------

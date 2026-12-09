@@ -1,0 +1,47 @@
+/* Dashboard studio (S-04 hingga S-10). Bar navigasi bawah dan bar tindakan dikongsi dari studio.css. */
+body.admin main { padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
+.seg { display: flex; gap: 4px; background: #EEF2F7; border-radius: 12px; padding: 4px; margin: 8px 0 12px; }
+.seg a { flex: 1; text-align: center; padding: 8px; border-radius: 9px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .9rem; }
+.seg a[aria-current="page"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.datebar { display: flex; gap: 8px; align-items: center; }
+.datebar input { flex: 1; }
+.datebar .btn { width: 48px; padding: 0; flex: none; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
+.chips button { flex: none; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; color: var(--text); }
+.chips button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+.summary { display: flex; gap: 8px; font-size: .85rem; color: var(--muted); margin: 4px 0 8px; flex-wrap: wrap; }
+.summary b { color: var(--text); }
+.bk { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+.bk.cancel { opacity: .65; }
+.bk .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bk .slot { font-weight: 700; }
+.bk .nama { font-weight: 600; margin-top: 6px; }
+.bk .meta { font-size: .85rem; color: var(--muted); margin-top: 4px; }
+.bk .acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.bk .acts select { flex: 1; min-height: 44px; }
+.bk .acts .btn { width: auto; flex: none; }
+.bk a.tel { color: var(--text); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+table.data { border-collapse: collapse; width: 100%; min-width: 760px; font-size: .85rem; }
+table.data th { background: #F9FAFB; text-align: left; padding: 10px; font-weight: 700; white-space: nowrap; position: sticky; top: 0; }
+table.data td { padding: 10px; border-top: 1px solid var(--border); vertical-align: top; }
+table.data tr:nth-child(even) td { background: #FCFDFE; }
+@media (min-width: 901px) { body.admin.lebar { max-width: 960px; } }
+details.sect { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); margin-bottom: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.04); }
+details.sect > summary { list-style: none; cursor: pointer; padding: 14px 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; min-height: 52px; }
+details.sect > summary::-webkit-details-marker { display: none; }
+details.sect[open] > summary { border-bottom: 1px solid var(--border); }
+details.sect .body { padding: 16px; }
+.rowedit { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; background: #FCFDFE; }
+.rowedit .line { display: flex; gap: 8px; align-items: center; }
+.rowedit .line > input, .rowedit .line > select { flex: 1; min-width: 0; }
+.rowedit .tools { display: flex; gap: 4px; justify-content: flex-end; }
+.iconbtn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: #fff; cursor: pointer; display: grid; place-items: center; color: var(--muted); flex: none; }
+.iconbtn:disabled { opacity: .4; cursor: not-allowed; }
+.toggle { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; accent-color: var(--brand); }
+.stars { color: #F59E0B; letter-spacing: 2px; font-size: 1.05rem; }
+.rv { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px; margin-bottom: 10px; }
+.rv .komen { white-space: pre-line; margin: 8px 0; }
+.mini { font-size: .75rem; color: var(--muted); }
+.grow { flex: 1; }

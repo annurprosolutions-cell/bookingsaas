@@ -113,7 +113,7 @@ body.studio .page { padding: 16px 16px 0; }
 .actionbar .btn { width: auto; flex: none; padding: 0 20px; }
 
 /* bar navigasi bawah (DBD B5: 64px tetap, ruang selamat iOS) */
-.bottomnav { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, 1fr); z-index: 30; }
+.bottomnav { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--border); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; z-index: 30; }
 .bottomnav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .75rem; font-weight: 600; color: var(--muted); text-decoration: none; }
 .bottomnav a[aria-current="page"] { color: var(--brand); }
 .bottomnav .ic { width: 24px; height: 24px; }
@@ -142,3 +142,14 @@ body.ada-actionbar .wa-float, body.tanpa-wa .wa-float { display: none; }
 
 /* fokus programatik pada tajuk selepas tukar skrin (untuk pembaca skrin) tidak perlu cincin */
 [tabindex="-1"]:focus { outline: none; }
+
+/* review awam (S-18) */
+.stars { color: #F59E0B; letter-spacing: 2px; }
+.rv-pub { padding: 12px 0; border-top: 1px solid var(--border); }
+.rv-pub:first-child { border-top: 0; }
+.rv-pub .komen { white-space: pre-line; margin-top: 4px; }
+.bintang-pilih { display: flex; gap: 6px; }
+.bintang-pilih button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-size: 1.4rem; color: #CBD5E1; cursor: pointer; }
+.bintang-pilih button[aria-pressed="true"] { color: #F59E0B; border-color: #FCD34D; background: #FFFBEB; }
+.purata { display: flex; align-items: baseline; gap: 8px; }
+.purata .num { font-size: 2rem; }

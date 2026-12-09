@@ -1,19 +1,23 @@
-// Dashboard studio (Fasa 2: S-10 Akaun dan sambungan Google sahaja).
-// Shell penuh S-04 (Tempahan, Review, Tetapan, Akaun dengan bar bawah) dibina dalam Fasa 4.
+// Dashboard studio S-04: rangka dengan bar navigasi bawah (Tempahan, Review, Tetapan, Akaun), notis licence
+// dan sambungan Google di setiap tab. AFD A2/A5/A6, DBD bahagian B.
 import { h, clear, icon, setBusy, toast, copyText, waShareUrl, openModal, $ } from './lib/dom.js';
 import { api } from './lib/api.js';
 import * as store from './lib/store.js';
 import { requestCode } from './lib/google-login.js';
 import { applyBrand } from './lib/theme.js';
+import { viewTempahan, viewSenarai } from './admin/tempahan.js';
+import { viewTetapan } from './admin/tetapan.js';
+import { viewReview } from './admin/review.js';
 
 const CFG = window.ANNUR_CONFIG || {};
 const root = $('#app');
+const nav = $('#nav');
 let me = null;
 
 const PLAN_LABEL = { percubaan: 'Percubaan percuma', bulanan: 'Bulanan', tahunan: 'Tahunan', pilot: 'Pilot' };
-const fmtDate = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '-');
+export const fmtDate = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '-');
 
-function notice(level, text, ...extra) {
+export function notice(level, text, ...extra) {
   const ic = level === 'ok' ? 'check-circle' : level === 'info' ? 'info' : 'warning-circle';
   return h('div', { class: 'notice ' + level, role: level === 'urgent' || level === 'critical' ? 'alert' : 'status' }, icon(ic), h('div', {}, h('p', {}, text), ...extra));
 }
@@ -23,20 +27,42 @@ function goLogin() {
   location.replace('/daftar/');
 }
 
-async function boot() {
-  if (!store.getSession()) return goLogin();
+// Ralat API biasa -> tindakan: sesi tamat ke login, Google putus muat semula status
+export function handleApiError(r, out) {
+  if (r.status === 401 && r.data.kod === 'sesi-tidak-sah') return goLogin();
+  if (r.data.kod === 'google-putus') {
+    if (me) me.studio.conn = 'putus';
+    route();
+    return;
+  }
+  const m = r.data.mesej || 'Gagal, cuba lagi.';
+  if (out) clear(out, notice('urgent', m));
+  else toast(m, 4000);
+}
+
+async function loadMe() {
   const r = await api('/api/me');
   if (r.status === 401) return goLogin();
   if (!r.ok) {
     clear(root, notice('urgent', r.data.mesej || 'Gagal memuatkan. Cuba lagi.'), h('button', { class: 'btn', type: 'button', onclick: boot }, 'Cuba lagi'));
-    return;
+    return null;
   }
-  me = r.data;
+  return r.data;
+}
+
+async function boot() {
+  if (!store.getSession()) return goLogin();
+  const d = await loadMe();
+  if (!d) return;
+  me = d;
   if (me.studio.perluSetup) {
     location.replace('/daftar/');
     return;
   }
-  render();
+  applyBrand('#2563EB');
+  if (!location.hash) history.replaceState(null, '', '#/tempahan');
+  window.addEventListener('hashchange', route);
+  route();
   semakLatar();
 }
 
@@ -50,7 +76,7 @@ async function semakLatar() {
   const s = r.data.studio;
   if (s.conn !== me.studio.conn || (s.sheet !== 'ok' && s.sheet !== 'tidak-diketahui')) {
     me = r.data;
-    render();
+    route();
   }
 }
 
@@ -63,8 +89,7 @@ function langganBtn(label = 'Langgan sekarang') {
 function licenceNotice() {
   const l = me.licence;
   if (!l.notice) return null;
-  // daysLeft 0 = hari terakhir sah. Baki dikira termasuk hari ini (hari pertama trial = 14 hari).
-  const baki = l.daysLeft === null ? 0 : l.daysLeft + 1;
+  const baki = l.daysLeft === null ? 0 : l.daysLeft + 1; // termasuk hari ini
   const hari = baki === 1 ? 'hari ini hari terakhir' : `baki ${baki} hari`;
   const t = fmtDate(l.expires);
   const msg = {
@@ -72,8 +97,8 @@ function licenceNotice() {
     'percubaan-hampir-luput': `Percubaan percuma: ${hari} (sah hingga ${t}). Langgan untuk terus menerima tempahan.`,
     'hampir-luput': `Langganan: ${hari} (sah hingga ${t}). Perbaharui supaya halaman tempahan tidak ditutup.`,
     grace: `Langganan tamat pada ${t}. Anda dalam tempoh tangguh 7 hari. Perbaharui sekarang supaya halaman tempahan tidak ditutup.`,
-    tamat: `Langganan tamat pada ${t}. Halaman tempahan awam ditutup. Data anda dalam Google Sheet kekal selamat.`,
-    'percubaan-tamat': `Percubaan percuma tamat pada ${t}. Halaman tempahan awam ditutup. Data anda dalam Google Sheet kekal selamat.`,
+    tamat: `Langganan tamat pada ${t}. Halaman tempahan awam ditutup. Tempahan dan tetapan kini baca sahaja; data dalam Sheet kekal selamat.`,
+    'percubaan-tamat': `Percubaan percuma tamat pada ${t}. Halaman tempahan awam ditutup. Tempahan dan tetapan kini baca sahaja; data dalam Sheet kekal selamat.`,
     tiada: 'Tiada langganan aktif. Halaman tempahan awam ditutup. Data anda dalam Google Sheet kekal selamat.'
   }[l.notice.kod];
   if (!msg) return null;
@@ -93,16 +118,74 @@ function reconnectFlow(btn, out) {
     }
     toast('Sambungan Google dipulihkan');
     disemak = false;
-    await boot();
-    if (r.data.sheetBaru) {
-      $('main').prepend(notice('warning', 'Sheet lama tidak dijumpai dalam Drive anda, jadi Sheet baharu telah dicipta. Sila semak semula tetapan studio anda.'));
-    }
+    const d = await loadMe();
+    if (d) me = d;
+    route();
+    if (r.data.sheetBaru) root.prepend(notice('warning', 'Sheet lama tidak dijumpai dalam Drive anda, jadi Sheet baharu telah dicipta. Sila semak semula tetapan studio anda.'));
   }).catch((e) => {
     setBusy(btn, false);
     clear(out, notice('urgent', (e && e.mesej) || 'Gagal. Cuba lagi.'));
   });
 }
 
+function reconnectButton(primary) {
+  const out = h('div', {});
+  const btn = h('button', { class: 'btn ' + (primary ? '' : 'secondary'), type: 'button' }, icon('arrows-clockwise'), 'Sambung semula Google');
+  btn.addEventListener('click', () => reconnectFlow(btn, out));
+  return h('div', { class: 'stack' }, btn, out);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rangka + router
+// ---------------------------------------------------------------------------------------------
+const TABS = [
+  ['tempahan', 'calendar-blank', 'Tempahan'],
+  ['review', 'star', 'Review'],
+  ['tetapan', 'gear', 'Tetapan'],
+  ['akaun', 'user', 'Akaun']
+];
+
+function route() {
+  if (!me) return;
+  const r = location.hash.replace(/^#\/?/, '') || 'tempahan';
+  const tab = r === 'senarai' ? 'tempahan' : r;
+  clear(nav, TABS.map(([k, ic, label]) => h('a', { href: '#/' + k, 'aria-current': tab === k ? 'page' : null }, icon(ic), label)));
+  nav.hidden = false;
+  document.body.classList.toggle('lebar', r === 'senarai');
+
+  const s = me.studio;
+  const putus = s.conn === 'putus';
+  const header = h('header', { class: 'brandbar' },
+    h('div', { class: 'mark', 'aria-hidden': 'true' }, 'A'),
+    h('div', {}, h('b', {}, s.nama || 'Studio'), h('div', { class: 'caption' }, me.email)),
+    h('span', { class: 'grow' }),
+    h('a', { class: 'btn ghost small', href: s.url, target: '_blank', rel: 'noopener', 'aria-label': 'Buka halaman awam' }, icon('eye')));
+  const notis = [
+    s.status === 'digantung' ? notice('critical', 'Akaun studio ini digantung. Hubungi sokongan Annur Booking.') : null,
+    putus ? notice('urgent', 'Sambungan Google terputus. Halaman tempahan awam ditutup sementara sehingga anda sambung semula.', reconnectButton(true)) : null,
+    !putus && s.sheet === 'dibuang' ? notice('urgent', 'Google Sheet anda berada dalam Tong Sampah Google Drive. Pulihkan fail itu dari Tong Sampah supaya tempahan boleh diterima.') : null,
+    !putus && s.sheet === 'hilang' ? notice('urgent', 'Google Sheet anda tidak dijumpai. Tekan "Sambung semula Google" di tab Akaun untuk mencipta Sheet baharu.') : null,
+    licenceNotice()
+  ];
+  const body = h('div', {});
+  clear(root, header, ...notis, body);
+  window.scrollTo(0, 0);
+
+  const ctx = { me, ro: !me.licence.allowed, notice, handleApiError, fmtDate };
+  if (putus && tab !== 'akaun') {
+    clear(body, h('p', { class: 'muted' }, 'Data tempahan dan tetapan akan dipaparkan selepas sambungan Google dipulihkan.'));
+    return;
+  }
+  if (r === 'senarai') return viewSenarai(body, ctx);
+  if (tab === 'review') return viewReview(body, ctx);
+  if (tab === 'tetapan') return viewTetapan(body, ctx);
+  if (tab === 'akaun') return viewAkaun(body);
+  return viewTempahan(body, ctx);
+}
+
+// ---------------------------------------------------------------------------------------------
+// S-10 Akaun dan langganan
+// ---------------------------------------------------------------------------------------------
 function deleteFlow() {
   const slug = me.studio.slug;
   const input = h('input', { type: 'text', id: 'sahkan', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'sahkan-hint' });
@@ -130,6 +213,7 @@ function deleteFlow() {
     }
     close();
     store.clearSession();
+    nav.hidden = true;
     clear(root,
       h('div', { class: 'success-mark' }, icon('check', 'ic ic-xl')),
       h('h1', { class: 'center' }, 'Akaun dipadam'),
@@ -139,79 +223,53 @@ function deleteFlow() {
   });
 }
 
-function render() {
-  applyBrand('#2563EB');
+function viewAkaun(el) {
   const s = me.studio;
   const l = me.licence;
   const putus = s.conn === 'putus';
-  const connOut = h('div', {});
-  const reBtn = h('button', { class: 'btn ' + (putus ? '' : 'secondary'), type: 'button' }, icon('arrows-clockwise'), 'Sambung semula Google');
-  reBtn.addEventListener('click', () => reconnectFlow(reBtn, connOut));
-
   const stateBadge = {
     aktif: l.plan === 'percubaan' ? ['Percubaan', 'b-info'] : ['Aktif', 'b-ok'],
     grace: ['Tempoh tangguh', 'b-warn'],
     tamat: ['Tamat', 'b-bad'],
     tiada: ['Tiada', 'b-bad']
   }[l.state] || ['-', 'b-info'];
-
   const refreshBtn = h('button', { class: 'btn ghost small', type: 'button' }, icon('arrows-clockwise'), 'Muat semula status');
   refreshBtn.addEventListener('click', async () => {
     setBusy(refreshBtn, true);
-    await boot();
+    const d = await loadMe();
+    if (d) me = d;
+    route();
     toast('Status dikemas kini');
   });
 
-  clear(root,
-    h('header', { class: 'brandbar' },
-      h('div', { class: 'mark', 'aria-hidden': 'true' }, 'A'),
-      h('div', {}, h('b', {}, s.nama || 'Studio'), h('div', { class: 'caption' }, me.email)),
-      h('span', { class: 'grow' }),
-      h('button', { class: 'btn ghost small', type: 'button', onclick: goLogin }, icon('sign-out'), 'Log keluar')),
-
-    s.status === 'digantung' ? notice('critical', 'Akaun studio ini digantung. Hubungi sokongan Annur Booking.') : null,
-    putus ? notice('urgent', 'Sambungan Google terputus. Halaman tempahan awam ditutup sementara sehingga anda sambung semula.', h('div', { class: 'mt' }, reBtn)) : null,
-    !putus && s.sheet === 'dibuang' ? notice('urgent', 'Google Sheet anda berada dalam Tong Sampah Google Drive. Pulihkan fail itu dari Tong Sampah supaya tempahan boleh diterima.') : null,
-    !putus && s.sheet === 'hilang' ? notice('urgent', 'Google Sheet anda tidak dijumpai. Tekan "Sambung semula Google" untuk mencipta Sheet baharu.') : null,
-    licenceNotice(),
-
+  clear(el,
+    h('h1', {}, 'Akaun'),
     h('div', { class: 'card stack' },
       h('h2', {}, 'Halaman tempahan anda'),
       h('div', { class: 'linkbox' }, icon('link'), s.url),
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn secondary', type: 'button', onclick: () => copyText(s.url) }, icon('copy'), 'Salin'),
         h('a', { class: 'btn wa', href: waShareUrl(`Tempah sesi fotografi di ${s.nama}: ${s.url}`), target: '_blank', rel: 'noopener' }, icon('whatsapp-logo'), 'Kongsi'))),
-
     h('div', { class: 'card stack' },
       h('h2', {}, 'Google Sheet anda'),
       h('p', { class: 'muted small mb0' }, 'Semua tempahan, tetapan dan review disimpan dalam Sheet ini dalam Google Drive anda. Jangan padam fail ini atau tukar nama tab.'),
       h('a', { class: 'btn secondary', href: s.sheetUrl, target: '_blank', rel: 'noopener' }, icon('table'), 'Buka Sheet saya')),
-
     h('div', { class: 'card stack' },
       h('div', { class: 'head-row' }, h('h2', {}, 'Langganan'), h('span', { class: 'badge ' + stateBadge[1] }, stateBadge[0])),
-      h('dl', { class: 'kv' },
-        h('dt', {}, 'Plan'), h('dd', {}, PLAN_LABEL[l.plan] || '-'),
-        h('dt', {}, 'Sah hingga'), h('dd', {}, fmtDate(l.expires))),
+      h('dl', { class: 'kv' }, h('dt', {}, 'Plan'), h('dd', {}, PLAN_LABEL[l.plan] || '-'), h('dt', {}, 'Sah hingga'), h('dd', {}, fmtDate(l.expires))),
       me.buyUrl ? h('a', { class: 'btn', href: me.buyUrl, target: '_blank', rel: 'noopener' }, icon('ticket'), l.plan && l.plan !== 'percubaan' ? 'Perbaharui langganan' : 'Langgan') : null,
-      h('p', { class: 'caption mb0' }, `RM${me.harga.bulan} sebulan atau RM${me.harga.tahun.toLocaleString('en-MY')} setahun. Dalam borang bayaran, isi emel Google yang sama: `, h('b', {}, me.email), '.'),
+      h('p', { class: 'caption mb0' }, `RM${me.harga.bulan} sebulan atau RM${me.harga.tahun.toLocaleString('en-MY')} setahun. Dalam borang bayaran, isi emel Google yang sama: `, h('b', {}, me.email), '. Selepas bayar, tekan "Muat semula status".'),
       refreshBtn),
-
     h('div', { class: 'card stack' },
       h('div', { class: 'head-row' }, h('h2', {}, 'Sambungan Google'), h('span', { class: 'badge ' + (putus ? 'b-bad' : 'b-ok') }, putus ? 'Terputus' : 'Bersambung')),
       h('p', { class: 'muted small mb0' }, 'Annur Booking hanya boleh membuka fail yang ia cipta sendiri dalam Drive anda.'),
-      putus ? null : reBtn,
-      connOut),
-
-    h('div', { class: 'card flat' },
-      h('h2', {}, 'Tempahan, review dan tetapan'),
-      h('p', { class: 'muted small mb0' }, 'Pengurusan tempahan, review dan tetapan studio akan tersedia di sini tidak lama lagi. Buat masa ini anda boleh melihat data terus dalam Google Sheet.')),
-
+      reconnectButton(putus)),
     h('div', { class: 'card flat' },
       h('h2', {}, 'Zon bahaya'),
       h('p', { class: 'muted small' }, 'Putuskan sambungan dan padam akaun Annur Booking. Google Sheet anda tidak dipadam.'),
       h('button', { class: 'btn secondary', type: 'button', onclick: deleteFlow }, icon('trash'), 'Padam akaun')),
-
-    h('p', { class: 'footer' }, h('a', { href: '/privasi' }, 'Privasi'), ' · ', h('a', { href: '/terma' }, 'Terma'), ' · Dikuasakan oleh Annur Booking'));
+    h('button', { class: 'btn ghost', type: 'button', onclick: goLogin }, icon('sign-out'), 'Log keluar'),
+    h('p', { class: 'footer' }, h('a', { href: '/panduan/' }, 'Panduan'), ' · ', h('a', { href: '/privasi' }, 'Privasi'), ' · ', h('a', { href: '/terma' }, 'Terma')));
 }
 
 boot();

@@ -9,6 +9,7 @@ Stack: PWA vanilla HTML/CSS/JS (tanpa build step) + satu Cloudflare Worker (stat
 - Fasa 1 (teras logik): siap. Modul tulen dalam `js/core/` dengan ujian unit.
 - Fasa 2 (login Google, wizard, cipta Sheet): siap. Panduan ujian: `docs/panduan-fasa-2.md`.
 - Fasa 3 (halaman awam, tempahan tanpa double booking, semak status): siap. Panduan ujian: `docs/panduan-fasa-3.md`.
+- Fasa 4 (dashboard: tempahan harian/senarai/edit/CSV, tetapan, review): siap. Panduan ujian: `docs/panduan-fasa-4.md`.
 
 ## Struktur
 | Laluan | Isi | Awam? |

@@ -10,17 +10,17 @@ import { slugCheck, tenantSetup } from './tenant.js';
 import { SetupError } from './sheet-setup.js';
 import { publicApi, studioPage, studioManifest } from './public.js';
 import { listBookings, updateBooking, adminSlots, exportCsv, getSettings, putSettings, listReviews, updateReview } from './admin.js';
+import { platformAuth, platformLogin, platformOverview, platformLicence, platformTenant, platformBcl, platformCsv } from './platform.js';
+import { bclWebhook } from './bcl.js';
 import { TenantLock } from './tenant-lock.js';
 import { VERSION } from './version.js';
 
 // Nota: modul utama Worker hanya boleh mengeksport handler/kelas (fungsi), bukan nilai biasa.
 export { TenantLock };
 
-// R-03: Fasa 0 hanya ADMIN_TOKEN. Login Google untuk emel OWNER_EMAILS ditambah dalam Fasa 5.
-async function isPlatformAdmin(request, env) {
-  const t = bearer(request);
-  if (!t || !env.ADMIN_TOKEN) return false;
-  return safeEqual(t, String(env.ADMIN_TOKEN));
+// R-03: pemilik platform = ADMIN_TOKEN atau login Google dengan emel dalam OWNER_EMAILS
+async function isPlatformAdmin(request, env, nowMs) {
+  return !!(await platformAuth(request, env, nowMs));
 }
 
 // [kaedah, laluan, pengendali, tulis?]  Permintaan tulis mesti dari origin sendiri.
@@ -38,7 +38,13 @@ const ROUTES = [
   ['GET', '/api/admin/settings', getSettings, false],
   ['PUT', '/api/admin/settings', putSettings, true],
   ['GET', '/api/admin/reviews', listReviews, false],
-  ['PATCH', '/api/admin/reviews', updateReview, true]
+  ['PATCH', '/api/admin/reviews', updateReview, true],
+  ['POST', '/api/platform/login', platformLogin, true],
+  ['GET', '/api/platform/overview', platformOverview, false],
+  ['POST', '/api/platform/licence', platformLicence, true],
+  ['POST', '/api/platform/tenant', platformTenant, true],
+  ['POST', '/api/platform/bcl', platformBcl, true],
+  ['GET', '/api/platform/registry.csv', platformCsv, false]
 ];
 
 function routeError(e) {
@@ -84,7 +90,7 @@ export async function handle(request, env, deps = {}) {
       if (!env.ADMIN_TOKEN) {
         return error(503, 'tiada-admin-token', 'ADMIN_TOKEN belum dipasang di Cloudflare. Pasang dahulu, kemudian semak semula.');
       }
-      if (!(await isPlatformAdmin(request, env))) return error(401, 'tidak-dibenarkan', 'Token tidak sah');
+      if (!(await isPlatformAdmin(request, env, d.now()))) return error(401, 'tidak-dibenarkan', 'Token tidak sah');
       return json({ ok: true, versi: VERSION, ...(await setupCheck(env, url.origin)) });
     }
 
@@ -123,7 +129,9 @@ export async function handle(request, env, deps = {}) {
       }
     }
 
-    // /bcl/<KEY> dibina dalam Fasa 5.
+    // Webhook BCL: kunci rahsia dalam laluan
+    const bcl = /^\/bcl\/([^/]{1,200})$/.exec(path);
+    if (bcl) return await bclWebhook(request, env, d, bcl[1]);
     if (path.startsWith('/bcl/')) return error(404, 'tiada', 'Tidak dijumpai');
 
     // Halaman awam studio /<slug> (fail statik sedia ada sudah dihidang oleh lapisan assets sebelum sampai ke sini)

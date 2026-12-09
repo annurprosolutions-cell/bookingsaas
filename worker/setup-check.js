@@ -22,7 +22,7 @@ const STATIC_CHECKS = [
     true,
     (v) => (v.length >= 32 && URL_SAFE.test(v) ? null : 'Mesti 32+ aksara, huruf/nombor/-/_ sahaja')
   ],
-  ['BCL_API_TOKEN', 'secret', false, (v) => (v.length >= 10 ? null : 'Nampak terlalu pendek')],
+  ['BCL_API_TOKEN', 'secret', true, (v) => (v.length >= 10 ? null : 'Nampak terlalu pendek')],
   ['TURNSTILE_SECRET', 'secret', true, (v) => (v.length >= 10 ? null : 'Nampak terlalu pendek')],
   [
     'GOOGLE_CLIENT_ID',

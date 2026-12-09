@@ -18,14 +18,15 @@ test('setup-check: tanpa token / token salah -> 401', async () => {
   assert.equal((await get(env, 'salah')).status, 401);
 });
 
-test('setup-check: semua lengkap -> ok, BCL_API_TOKEN "kemudian" tidak menggagalkan', async () => {
-  const env = makeEnv(fakeGoogle());
+test('setup-check: semua lengkap -> ok; BCL_API_TOKEN wajib sejak Fasa 5', async () => {
+  const tanpa = await (await get(makeEnv(fakeGoogle()), ADMIN_TOKEN)).json();
+  assert.equal(tanpa.ok, false);
+  assert.ok(tanpa.gagal.includes('BCL_API_TOKEN'));
+  const env = makeEnv(fakeGoogle(), { BCL_API_TOKEN: 'bcl_rahsia_sangat_panjang_123' });
   const r = await get(env, ADMIN_TOKEN);
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.ok, true, JSON.stringify(j.gagal));
-  const bcl = j.items.find((i) => i.nama === 'BCL_API_TOKEN');
-  assert.equal(bcl.status, 'kemudian');
   assert.equal(j.items.find((i) => i.nama === 'TENANT_LOCK').status, 'ok');
   assert.equal(j.items.find((i) => i.nama === 'REGISTRY').status, 'ok');
   assert.equal(j.items.find((i) => i.nama === 'config.js').status, 'ok');

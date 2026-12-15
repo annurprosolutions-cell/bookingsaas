@@ -31,9 +31,9 @@ Kedua-duanya dipaparkan di footer landing, `/privasi` dan `/terma`. Jika kosong,
 1. Buka `/privasi` dan `/terma`. Kandungan dalam BM, ada penyataan Google API Limited Use.
 2. Borang tempahan pelanggan: pautan "Notis privasi" membuka `/privasi`.
 
-## Perlu keputusan anda
-- **Polisi bayaran balik** dalam `/terma` seksyen 3 ialah DRAF saya: tiada bayaran balik selepas licence aktif, kecuali caj berganda atau ralat sistem, tuntutan dalam 7 hari. Sahkan atau beritahu saya versi anda.
-- **Padam akaun**: `/privasi` menyatakan rekod licence dan penanda percubaan dikekalkan selepas padam akaun (supaya baki licence tidak hilang dan percubaan tidak diulang). BSD asal kata registry dipadam sepenuhnya. Sahkan pendekatan ini.
+## Keputusan (disahkan 15/12/2026)
+- **Polisi bayaran balik** (`/terma` seksyen 3): tiada bayaran balik selepas licence aktif, kecuali caj berganda atau ralat sistem, tuntutan dalam 7 hari. Disahkan.
+- **Padam akaun** (`/privasi`): rekod licence dan penanda percubaan dikekalkan selepas padam akaun, supaya baki licence tidak hilang dan percubaan tidak diulang. Ini sengaja berbeza daripada BSD asal (registry dipadam sepenuhnya). Disahkan.
 
 ## Hantar kepada Claude
-Ujian 1 hingga 4 lulus atau gagal (tangkapan skrin jika gagal), dan keputusan untuk dua perkara di atas.
+Ujian 1 hingga 4 lulus atau gagal (tangkapan skrin jika gagal).

@@ -35,8 +35,8 @@ Tandakan satu per satu. Langkah yang perlukan anda di portal ditulis klik demi k
 
 ## E. Kandungan
 - [ ] `config.js`: isi `supportWhatsapp` / `supportEmail`
-- [ ] Sahkan polisi bayaran balik di `/terma` seksyen 3
-- [ ] Sahkan polisi simpan licence selepas padam akaun (`/privasi` seksyen 6)
+- [x] Sahkan polisi bayaran balik di `/terma` seksyen 3 (disahkan 15/12/2026)
+- [x] Sahkan polisi simpan licence selepas padam akaun (`/privasi` seksyen 6) (disahkan 15/12/2026)
 - [ ] Rakam 3 video (skrip dalam `docs/skrip-video.md`)
 
 ## F. Serahan (IPD 8.5)

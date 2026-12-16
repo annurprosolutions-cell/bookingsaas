@@ -17,6 +17,8 @@ import {
 } from '../js/core/validate.js';
 import { isValidDate } from '../js/core/dates.js';
 import { slotIdList } from '../js/core/availability.js';
+import { muatNaikGambar, bacaGambar } from './drive-files.js';
+import { hantarEmel, emelPelangganDeposit } from './emel.js';
 
 const graceOf = (env) => (Number.isInteger(Number(env.GRACE_DAYS)) && env.GRACE_DAYS !== '' && env.GRACE_DAYS !== undefined ? Number(env.GRACE_DAYS) : DEFAULT_GRACE_DAYS);
 
@@ -52,6 +54,8 @@ const strip = ({ _baris, ...r }) => r; // eslint-disable-line no-unused-vars
 // ---------------------------------------------------------------------------------------------
 export async function listBookings(request, env, d) {
   const { tenant } = await ctx(request, env, d);
+  // Lepaskan dahulu tempahan yang tamat tempoh deposit supaya senarai dan Sheet tepat
+  await doCall(env, tenant.tid, 'public/expire', { tenant }).catch(() => null);
   const q = new URL(request.url).searchParams;
   const tarikh = q.get('date') || '';
   const status = q.get('status') || '';
@@ -89,7 +93,16 @@ export async function updateBooking(request, env, d, ref) {
   for (const k of ['nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'status', 'catatan']) if (k in body) changes[k] = body[k];
   if (!Object.keys(changes).length) throw new HttpError(400, 'tiada-perubahan', 'Tiada perubahan dihantar.');
   const now = d.now();
-  return respond(await doCall(env, tenant.tid, 'public/admin-update', { tenant, ref, changes, today: todayMY(now), nowIso: isoMY(now) }));
+  const r = await doCall(env, tenant.tid, 'public/admin-update', { tenant, ref, changes, today: todayMY(now), nowIso: isoMY(now) });
+  // Deposit disahkan -> emel pelanggan (jika emel automatik dihidupkan)
+  if (r.ok && r._notif && r._notif.jenis === 'deposit' && tenant.gmail === 'ok') {
+    const { rec, studio } = r._notif;
+    const origin = new URL(request.url).origin;
+    const m = emelPelangganDeposit({ rec, studio, statusUrl: `${origin}/${tenant.slug}#/status?ref=${encodeURIComponent(rec.ref)}` });
+    d.waitUntil(hantarEmel(env, d, tenant, studio.nama_studio, [{ to: rec.emel, toName: rec.nama, ...m }]).catch(() => 0));
+    r.emel = true;
+  }
+  return respond(r);
 }
 
 export async function adminSlots(request, env, d) {
@@ -129,12 +142,55 @@ export async function getSettings(request, env, d) {
     ok: true,
     bolehUbah: licenceStatus(lic, todayMY(d.now()), { graceDays: graceOf(env) }).allowed,
     tetapan: tetapanFromRows((v.Tetapan || []).slice(1)),
+    gmail: tenant.gmail || '',
     banners: rows('Banner').filter((x) => x.url).sort(bySusunan),
     slots: rows('Slot').filter((x) => x.slot_id).sort(bySusunan),
     addons: rows('Addon').filter((x) => x.addon_id).sort(bySusunan),
     hari_special: rows('HariSpecial').filter((x) => x.tarikh).sort((a, b) => a.tarikh.localeCompare(b.tarikh)),
     tarikh_tutup: rows('TarikhTutup').filter((x) => x.tarikh).sort((a, b) => a.tarikh.localeCompare(b.tarikh))
   });
+}
+
+// Tulis kunci Tetapan (nilai sudah disahkan). Susunan baris ikut TETAPAN_KEYS.
+async function tulisTetapan(env, d, tenant, values, nowIso) {
+  await withGoogle(env, d, tenant, async (a) => {
+    const cur = (await valuesGet(d.fetch, a, tenant.sheetId, a1('Tetapan', 'A:C'))).values || [];
+    const rows = cur.slice(1).filter((r) => r && String(r[0] ?? '').trim());
+    const idx = new Map(rows.map((r, i) => [String(r[0]).trim(), i]));
+    for (const [k, val] of Object.entries(values)) {
+      const spec = TETAPAN_SPEC[k];
+      const cell = spec.type === 'bool' ? (val ? 'TRUE' : 'FALSE') : typeof val === 'string' ? sanitizeCell(val) : val;
+      if (idx.has(k)) rows[idx.get(k)] = [k, cell, nowIso];
+      else rows.push([k, cell, nowIso]);
+    }
+    rows.sort((x, y) => {
+      const ix = TETAPAN_KEYS.indexOf(String(x[0]));
+      const iy = TETAPAN_KEYS.indexOf(String(y[0]));
+      return (ix < 0 ? 999 : ix) - (iy < 0 ? 999 : iy);
+    });
+    await valuesUpdate(d.fetch, a, tenant.sheetId, a1('Tetapan', 'A2'), rows.map((r) => [r[0], r[1] ?? '', r[2] ?? '']));
+    if (cur.length - 1 > rows.length) await valuesClear(d.fetch, a, tenant.sheetId, a1('Tetapan', `A${rows.length + 2}:C${cur.length}`));
+    await appendLog(d.fetch, a, tenant.sheetId, [[nowIso, 'admin', 'tetapan', 'Tetapan', 'ubah: ' + Object.keys(values).join(', ')]]);
+  });
+}
+
+// POST /api/admin/qr  { gambar: dataURL }  atau  { padam: true }
+// Gambar QR disimpan dalam folder Drive studio; Tetapan.qr_fail memegang ID fail.
+export async function uploadQr(request, env, d) {
+  const { tenant } = await ctx(request, env, d, { write: true });
+  const b = await readJson(request, 2200 * 1024);
+  const nowIso = isoMY(d.now());
+  if (b.padam === true) {
+    await tulisTetapan(env, d, tenant, { qr_fail: '' }, nowIso);
+    await invalidate(env, tenant.tid, { config: true, index: false });
+    return json({ ok: true, ada_qr: false });
+  }
+  const img = bacaGambar(b.gambar);
+  if (!img) throw new HttpError(400, 'gambar', 'Gambar QR tidak sah. Guna gambar JPG atau PNG (maksimum 1.5 MB).');
+  const f = await muatNaikGambar(env, d, tenant, { nama: `qr-${tenant.slug || 'studio'}-${Date.now()}.${img.mime === 'image/png' ? 'png' : 'jpg'}`, bytes: img.bytes, mime: img.mime });
+  await tulisTetapan(env, d, tenant, { qr_fail: f.id }, nowIso);
+  await invalidate(env, tenant.tid, { config: true, index: false });
+  return json({ ok: true, ada_qr: true });
 }
 
 // Tulis senarai ke tab (dari baris 2), kosongkan baris lebihan lama. Header sebenar Sheet diikut.
@@ -158,30 +214,12 @@ export async function putSettings(request, env, d) {
 
   if (bahagian === 'tetapan') {
     const v = validateTetapan(
-      Object.fromEntries(Object.entries(body.data || {}).map(([k, x]) => [k, k === 'logo_url' ? normalizeImageUrl(x) : x])),
+      Object.fromEntries(Object.entries(body.data || {}).map(([k, x]) => [k, k === 'logo_url' || k === 'gambar_header' ? normalizeImageUrl(x) : x])),
       { partial: true }
     );
     if (!v.ok) return json({ ok: false, kod: 'tidak-sah', mesej: 'Sila semak tetapan yang ditanda.', errors: v.errors }, 400);
     hasil.warnings = v.warnings;
-    await withGoogle(env, d, tenant, async (a) => {
-      const cur = (await valuesGet(d.fetch, a, tenant.sheetId, a1('Tetapan', 'A:C'))).values || [];
-      const rows = cur.slice(1).filter((r) => r && String(r[0] ?? '').trim());
-      const idx = new Map(rows.map((r, i) => [String(r[0]).trim(), i]));
-      for (const [k, val] of Object.entries(v.value)) {
-        const spec = TETAPAN_SPEC[k];
-        const cell = spec.type === 'bool' ? (val ? 'TRUE' : 'FALSE') : typeof val === 'string' ? sanitizeCell(val) : val;
-        if (idx.has(k)) rows[idx.get(k)] = [k, cell, nowIso];
-        else rows.push([k, cell, nowIso]);
-      }
-      rows.sort((x, y) => {
-        const ix = TETAPAN_KEYS.indexOf(String(x[0]));
-        const iy = TETAPAN_KEYS.indexOf(String(y[0]));
-        return (ix < 0 ? 999 : ix) - (iy < 0 ? 999 : iy);
-      });
-      await valuesUpdate(d.fetch, a, tenant.sheetId, a1('Tetapan', 'A2'), rows.map((r) => [r[0], r[1] ?? '', r[2] ?? '']));
-      if (cur.length - 1 > rows.length) await valuesClear(d.fetch, a, tenant.sheetId, a1('Tetapan', `A${rows.length + 2}:C${cur.length}`));
-      await appendLog(d.fetch, a, tenant.sheetId, [[nowIso, 'admin', 'tetapan', 'Tetapan', 'ubah: ' + Object.keys(v.value).join(', ')]]);
-    });
+    await tulisTetapan(env, d, tenant, v.value, nowIso);
     if (typeof v.value.nama_studio === 'string' && v.value.nama_studio && v.value.nama_studio !== tenant.shopName) {
       await putTenant(env, { ...tenant, shopName: v.value.nama_studio });
     }

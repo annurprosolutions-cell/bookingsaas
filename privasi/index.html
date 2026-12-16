@@ -18,7 +18,7 @@
   </header>
   <main>
     <h1>Dasar Privasi</h1>
-    <p class="caption">Berkuat kuasa: 09/12/2026</p>
+    <p class="caption">Berkuat kuasa: 16/12/2026</p>
     <p>Annur Booking ialah sistem tempahan slot untuk studio fotografi, dikendalikan oleh AnnurPro Solutions ("kami"). Dasar ini menerangkan data yang kami proses, bagi pemilik studio dan bagi pelanggan yang membuat tempahan.</p>
 
     <h2>1. Peranan setiap pihak (PDPA 2010)</h2>
@@ -29,7 +29,9 @@
     </ul>
 
     <h2>2. Data pelanggan studio (borang tempahan)</h2>
-    <p>Borang tempahan mengumpul nama, nombor telefon, emel (pilihan), tarikh dan slot, bilangan pax, add-on dan catatan. Tujuan: mengurus tempahan anda dengan studio. Data ini ditulis ke Google Sheet milik studio. Pelayan kami hanya memprosesnya semasa tempahan dihantar. Untuk mengelak spam dan menyemak status, kami menyimpan sementara cincangan (hash) nombor telefon dalam memori, bukan nombor itu sendiri.</p>
+    <p>Borang tempahan mengumpul nama, nombor telefon, emel, tarikh dan slot, bilangan pax, add-on, catatan dan jawapan kepada soalan tambahan yang ditetapkan oleh studio (contohnya alamat penghantaran frame). Tujuan: mengurus tempahan anda dengan studio. Data ini ditulis ke Google Sheet milik studio. Pelayan kami hanya memprosesnya semasa tempahan dihantar. Untuk mengelak spam dan menyemak status, kami menyimpan sementara cincangan (hash) nombor telefon dalam memori, bukan nombor itu sendiri.</p>
+    <p><b>Resit deposit.</b> Jika studio mewajibkan deposit, anda boleh memuat naik gambar resit bayaran. Gambar itu dimampatkan dalam telefon anda, kemudian disimpan dalam folder Google Drive milik studio (bukan dalam storan kami), dan pautannya ditulis ke Sheet studio. Resit lazimnya mengandungi nama bank, nama dan sebahagian nombor akaun anda; hanya studio yang boleh membukanya. Tempahan yang tidak menghantar resit dalam tempoh yang ditetapkan studio dibatalkan secara automatik.</p>
+    <p><b>Emel.</b> Jika studio menghidupkan emel automatik, emel pengesahan tempahan dan deposit dihantar kepada anda dari akaun Gmail studio itu sendiri. Kami tidak menyimpan salinan emel tersebut.</p>
     <p>Pelayar anda menyimpan pilihan tempahan terakhir dan Ref ID dalam storan tempatan peranti anda supaya mudah disemak semula. Anda boleh padamnya dengan mengosongkan data laman dalam pelayar.</p>
 
     <h2>3. Data pemilik studio</h2>
@@ -42,12 +44,14 @@
 
     <h2>4. Penggunaan data Google</h2>
     <p>Annur Booking meminta skop <b>openid</b>, <b>email</b> dan <b>https://www.googleapis.com/auth/drive.file</b>. Skop <i>drive.file</i> hanya memberi akses kepada fail yang dicipta oleh Annur Booking (Google Sheet studio anda), bukan fail lain dalam Google Drive anda.</p>
-    <p>Data daripada Google digunakan semata-mata untuk mencipta dan mengemas kini Google Sheet tempahan studio anda, dan memaparkan maklumat studio kepada pelanggan anda. Kami tidak menjual data ini, tidak menggunakannya untuk iklan, dan tidak membenarkan manusia membacanya kecuali dengan kebenaran anda, untuk keselamatan, atau jika dikehendaki undang-undang.</p>
+    <p>Skop <i>drive.file</i> juga digunakan untuk mencipta satu folder dalam Drive anda bagi menyimpan gambar resit deposit pelanggan dan gambar QR pembayaran yang anda muat naik.</p>
+    <p>Jika anda menghidupkan <b>Emel automatik</b>, kami meminta skop tambahan <b>https://www.googleapis.com/auth/gmail.send</b>. Skop ini hanya membolehkan Annur Booking <b>menghantar</b> emel dari akaun anda (pengesahan tempahan dan deposit kepada pelanggan, notifikasi tempahan baharu dan resit kepada anda sendiri). Ia tidak membenarkan kami membaca, mencari atau memadam emel dalam inbox anda. Kandungan emel dijana daripada data tempahan sahaja dan tidak disimpan oleh kami. Anda boleh mematikannya bila-bila masa di tab Akaun, atau menarik balik kebenaran di myaccount.google.com/permissions.</p>
+    <p>Data daripada Google digunakan semata-mata untuk mencipta dan mengemas kini Google Sheet tempahan studio anda, menyimpan fail resit dan QR dalam Drive anda, menghantar emel tempahan yang anda hidupkan, dan memaparkan maklumat studio kepada pelanggan anda. Kami tidak menjual data ini, tidak menggunakannya untuk iklan, dan tidak membenarkan manusia membacanya kecuali dengan kebenaran anda, untuk keselamatan, atau jika dikehendaki undang-undang.</p>
     <p lang="en"><b>Google API Services User Data Policy:</b> Annur Booking's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
     <h2>5. Pihak ketiga</h2>
     <ul>
-      <li><b>Google</b> (log masuk, Google Sheets dan Drive).</li>
+      <li><b>Google</b> (log masuk, Google Sheets, Drive dan Gmail jika emel automatik dihidupkan).</li>
       <li><b>Cloudflare</b> (hosting, perlindungan anti-spam Turnstile).</li>
       <li><b>BCL</b> (pemprosesan bayaran langganan).</li>
     </ul>

@@ -7,7 +7,11 @@ import { verifyTurnstile } from './lib/turnstile.js';
 import { todayMY, isoMY } from './lib/time.js';
 import { getTenant, getLicence } from './registry.js';
 import { licenceStatus, DEFAULT_GRACE_DAYS } from '../js/core/licence.js';
-import { validateSlug, validateStatusQuery } from '../js/core/validate.js';
+import { validateSlug, validateStatusQuery, validateCariQuery } from '../js/core/validate.js';
+import { withGoogle } from './registry.js';
+import { driveFileMeta, driveDownload } from './lib/google.js';
+import { hantarEmel, emelPelangganTempahan, emelPemilikTempahan, emelPemilikResit } from './emel.js';
+import { jamMalaysia } from '../js/core/deposit.js';
 import { isValidDate } from '../js/core/dates.js';
 
 // CSP sama dengan _headers (diuji dalam tests/repo.test.mjs)
@@ -63,8 +67,42 @@ async function doCall(env, tid, op, body) {
 }
 
 function respond(r) {
-  const { status = 200, ...rest } = r;
+  const { status = 200, _notif, ...rest } = r; // eslint-disable-line no-unused-vars
   return json(rest, status);
+}
+
+const statusUrl = (origin, slug, ref) => `${origin}/${slug}#/status?ref=${encodeURIComponent(ref)}`;
+
+// Emel dihantar SELEPAS respons (waitUntil): pelanggan tidak menunggu Gmail.
+// Rekod studio dibaca segar dari KV (cache slug 30 saat mungkin belum tahu emel baru dihidupkan/dimatikan).
+function hantarSelepas(env, d, t, buat) {
+  d.waitUntil((async () => {
+    const segar = (await getTenant(env, t.tid)) || t;
+    if (segar.gmail !== 'ok') return 0;
+    const { nama, mesej } = buat(segar);
+    return hantarEmel(env, d, segar, nama, mesej);
+  })().catch(() => 0));
+}
+
+function notifTempahan(env, d, t, origin, slug, r) {
+  if (!r.ok || !r._notif) return;
+  const { rec, studio, bayaran, tamat } = r._notif;
+  hantarSelepas(env, d, t, (segar) => ({
+    nama: studio.nama_studio,
+    mesej: [
+      { to: rec.emel, toName: rec.nama, ...emelPelangganTempahan({ rec, studio, bayaran, tamatJam: tamat ? jamMalaysia(tamat) : '', statusUrl: statusUrl(origin, slug, rec.ref) }) },
+      { to: segar.ownerEmail, ...emelPemilikTempahan({ rec, studio, dashUrl: origin + '/app/' }) }
+    ]
+  }));
+}
+
+function notifResit(env, d, t, origin, r) {
+  if (!r.ok || !r._notif) return;
+  const { rec, studio, resitUrl } = r._notif;
+  hantarSelepas(env, d, t, (segar) => ({
+    nama: studio.nama_studio,
+    mesej: [{ to: segar.ownerEmail, ...emelPemilikResit({ rec, studio, dashUrl: origin + '/app/', resitUrl }) }]
+  }));
 }
 
 async function ipKey(request, now) {
@@ -132,7 +170,41 @@ export async function publicApi(request, env, d, slug, op) {
       throw new HttpError(400, 'turnstile', 'Pengesahan anti-spam gagal atau tamat. Sila cuba lagi.');
     }
     const { turnstile, ...input } = body; // eslint-disable-line no-unused-vars
-    return respond(await doCall(env, t.tid, 'book', { tenant: t, input, ipKey: await ipKey(request, now), today: todayMY(now), nowIso: isoMY(now) }));
+    const r = await doCall(env, t.tid, 'book', { tenant: t, input, ipKey: await ipKey(request, now), today: todayMY(now), nowIso: isoMY(now) });
+    notifTempahan(env, d, t, new URL(request.url).origin, slug, r);
+    return respond(r);
+  }
+
+  // Lupa Ref ID: telefon + tarikh tempahan
+  if (op === 'cari') {
+    if (request.method !== 'POST') throw new HttpError(405, 'kaedah', 'Kaedah tidak dibenarkan');
+    const q = validateCariQuery(await readJson(request, 1024));
+    if (!q.ok) return json({ ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak nombor telefon dan tarikh tempahan.' }, 404);
+    if (t.status !== 'aktif' || t.conn !== 'ok' || !t.sheetId) {
+      return json({ ok: false, kod: 'tertutup', tertutup: 'tidak-tersedia', mesej: 'Semakan tidak tersedia buat masa ini. Sila hubungi studio.' }, 403);
+    }
+    return respond(await doCall(env, t.tid, 'cari', { tenant: t, telefon: q.telefon, tarikh: q.tarikh, ipKey: await ipKey(request, now) }));
+  }
+
+  // Muat naik resit deposit (Ref + telefon). Gambar dimampatkan di telefon sebelum dihantar.
+  if (op === 'resit') {
+    if (request.method !== 'POST') throw new HttpError(405, 'kaedah', 'Kaedah tidak dibenarkan');
+    const body = await readJson(request, 2200 * 1024);
+    const q = validateStatusQuery(body);
+    if (!q.ok) return json({ ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak Ref ID dan nombor telefon.' }, 404);
+    if (t.status !== 'aktif' || t.conn !== 'ok' || !t.sheetId) {
+      return json({ ok: false, kod: 'tertutup', tertutup: 'tidak-tersedia', mesej: 'Muat naik tidak tersedia buat masa ini. Sila hantar resit melalui WhatsApp studio.' }, 403);
+    }
+    const r = await doCall(env, t.tid, 'resit', { tenant: t, ref: q.ref, telefon: q.telefon, gambar: body.gambar, ipKey: await ipKey(request, now), nowIso: isoMY(now) });
+    notifResit(env, d, t, new URL(request.url).origin, r);
+    return respond(r);
+  }
+
+  // Gambar QR bayaran studio (fail dalam Drive pemilik studio, dihidang melalui Worker)
+  if (op === 'qr') {
+    if (request.method !== 'GET') throw new HttpError(405, 'kaedah', 'Kaedah tidak dibenarkan');
+    if (t.status !== 'aktif' || t.conn !== 'ok' || !t.sheetId) return json({ ok: false, kod: 'tiada' }, 404);
+    return qrImage(env, d, t);
   }
 
   if (op === 'status') {
@@ -163,6 +235,29 @@ export async function publicApi(request, env, d, slug, op) {
   }
 
   return json({ ok: false, kod: 'tiada', mesej: 'Tidak dijumpai' }, 404);
+}
+
+// Hanya fail yang dicipta oleh muat naik QR (nama "qr-...") dan berjenis gambar dihidang. Ini menghalang
+// ID fail lain (cth resit pelanggan) didedahkan walaupun seseorang menyunting qr_fail dalam Sheet.
+const qrCache = new Map();
+async function qrImage(env, d, t) {
+  const r = await doCall(env, t.tid, 'qr', { tenant: t });
+  const id = r && r.ok ? r.id : '';
+  if (!id) return json({ ok: false, kod: 'tiada', mesej: 'Tiada QR.' }, 404);
+  const c = qrCache.get(t.tid);
+  let img = c && c.id === id && c.exp > d.now() ? c : null;
+  if (!img) {
+    const got = await withGoogle(env, d, t, async (a) => {
+      const meta = await driveFileMeta(d.fetch, a, id);
+      if (meta.trashed || !/^qr-/.test(meta.name || '') || !/^image\/(jpeg|png)$/.test(meta.mimeType || '')) return null;
+      return { mime: meta.mimeType, bytes: await driveDownload(d.fetch, a, id) };
+    }).catch(() => null);
+    if (!got) return json({ ok: false, kod: 'tiada', mesej: 'Tiada QR.' }, 404);
+    img = { id, mime: got.mime, bytes: got.bytes, exp: d.now() + 10 * 60 * 1000 };
+    qrCache.set(t.tid, img);
+    if (qrCache.size > 200) qrCache.delete(qrCache.keys().next().value);
+  }
+  return new Response(img.bytes, { headers: { 'content-type': img.mime, 'cache-control': 'public, max-age=300', ...SECURITY_HEADERS } });
 }
 
 // ---------------------------------------------------------------------------------------------

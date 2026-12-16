@@ -8,7 +8,7 @@ import { clearPublicCache } from '../worker/public.js';
 const T = HEADERS.Tempahan;
 const col = (name) => T.indexOf(name);
 const MIN = 60 * 1000;
-const baik = { nama: 'Aisyah', telefon: '012-345 6789', emel: '', tarikh: '2026-12-05', slot_ids: ['S01'], addon_ids: [], dewasa: 2, kanak: 1, catatan: '', pdpa: true };
+const baik = { nama: 'Aisyah', telefon: '012-345 6789', emel: 'aisyah@contoh.my', tarikh: '2026-12-05', slot_ids: ['S01'], addon_ids: [], dewasa: 2, kanak: 1, catatan: '', pdpa: true };
 
 const book = (s, patch = {}, { ip = '1.1.1.1', now = NOW, token } = {}) =>
   call(s.env, s.g, '/api/public/wakanda/book', {
@@ -300,7 +300,7 @@ test('/status: Ref + telefon sepadan -> medan terhad sahaja', async () => {
   const b = await book(s, { emel: 'a@b.com' });
   const r = await status(s, { ref: b.j.ref.toLowerCase(), telefon: '0123456789' });
   assert.equal(r.status, 200, JSON.stringify(r.j));
-  assert.deepEqual(Object.keys(r.j.tempahan).sort(), ['bil_slot', 'dewasa', 'jumlah', 'kanak', 'ref', 'slot_label', 'status', 'tarikh']);
+  assert.deepEqual(Object.keys(r.j.tempahan).sort(), ['bil_slot', 'dewasa', 'jumlah', 'kanak', 'ref', 'resit', 'resit_bil', 'slot_label', 'status', 'tamat_pada', 'tamat_tempoh', 'tarikh']);
   assert.equal(r.j.tempahan.status, 'PENDING');
   const txt = JSON.stringify(r.j);
   for (const x of ['Aisyah', '60123456789', 'a@b.com']) assert.ok(!txt.includes(x), x);

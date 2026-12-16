@@ -46,7 +46,7 @@ test('hujung ke hujung: Sheet palsu + teras = tiada double booking walaupun Shee
 
   // satu tempahan penuh: validasi -> harga server -> kapasiti -> tulis RAW
   const ctx = { today: '2027-03-01', maksDewasa: settings.maks_dewasa, closed: {} };
-  const v = validateBookingInput({ nama: '=cmd|calc', telefon: '012-345 6789', tarikh: '2027-03-05', slot_ids: ['S02', 'S01'], dewasa: 2, pdpa: true, jumlah: 1 }, ctx);
+  const v = validateBookingInput({ nama: '=cmd|calc', telefon: '012-345 6789', emel: 'a@contoh.my', tarikh: '2027-03-05', slot_ids: ['S02', 'S01'], dewasa: 2, pdpa: true, jumlah: 1 }, ctx);
   assert.equal(v.ok, true, JSON.stringify(v.errors));
   const harga = computeBooking({ tarikh: v.value.tarikh, slotIds: v.value.slot_ids, settings, slots });
   assert.equal(harga.jumlah, 160);

@@ -1,10 +1,11 @@
 // Mod demo S-22 (F-01): semua panggilan /api/* dijawab dalam pelayar dengan data contoh.
 // Tiada Google, tiada Sheet, tiada server. Data disimpan dalam sessionStorage tab ini sahaja.
 // Aktif di /demo/ (halaman awam) dan /app/?demo (dashboard).
-import { seedSlots, seedTetapan, resolveTetapan, publicTetapan } from '../core/sheet-schema.js';
+import { seedSlots, seedTetapan, resolveTetapan, publicTetapan, paymentInfo } from '../core/sheet-schema.js';
+import { tamatPadaMs, isoMalaysia } from '../core/deposit.js';
 import { AvailabilityIndex, slotAvailability, groupByKumpulan, checkCapacity, checkStatusChange, kapasitiSlot, slotIdList } from '../core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen } from '../core/pricing.js';
-import { validateBookingInput, validateReviewInput, validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, generateRef, normalizePhone, isValidPhone, STATUSES } from '../core/validate.js';
+import { validateBookingInput, validateReviewInput, validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, generateRef, normalizePhone, isValidPhone, STATUSES, parseSoalan, validateJawapan, validateCariQuery, isValidRef } from '../core/validate.js';
 import { addDays, isValidDate } from '../core/dates.js';
 
 const aktif = location.pathname.startsWith('/demo') || (location.pathname.startsWith('/app') && new URLSearchParams(location.search).has('demo'));
@@ -31,7 +32,13 @@ function seed() {
     harga_normal: 80,
     harga_special: 100,
     deposit: 50,
-    arahan_deposit: 'Ini mod demo. Dalam sistem sebenar, arahan bayaran deposit studio dipaparkan di sini.',
+    arahan_deposit: 'Ini mod demo. Tulis Ref ID dalam rujukan bayaran.',
+    deposit_wajib: true,
+    tempoh_bayar_minit: 60,
+    bank_nama: 'Maybank (contoh)',
+    bank_akaun: '1122 3344 5566',
+    bank_pemegang: 'Studio Contoh Enterprise',
+    soalan_tambahan: JSON.stringify([{ id: 'Q1', label: 'Alamat penghantaran frame', jenis: 'panjang', wajib: true, addon_ids: ['A01'] }]),
     ticker: 'Mod demo: semua data adalah contoh. Cuba buat tempahan!'
   });
   const slots = seedSlots('raya');
@@ -41,7 +48,7 @@ function seed() {
   ];
   const mk = (n, tarikh, ids, nama, status, dewasa, kanak) => {
     const h = computeBooking({ tarikh, slotIds: ids, addonIds: [], settings: resolveTetapan(tetapan), slots, addons, hariSpecial: [] });
-    return { ref: 'AB-DEMO' + n, dicipta_pada: iso, nama, telefon: '60120000' + String(n).padStart(3, '0'), emel: '', tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa, kanak, addon: '', harga_slot: h.harga_slot, harga_addon: 0, jumlah: h.jumlah, status, catatan: '', persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'pelanggan' };
+    return { ref: 'AB-DEMO' + n, dicipta_pada: iso, nama, telefon: '60120000' + String(n).padStart(3, '0'), emel: '', tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa, kanak, addon: '', harga_slot: h.harga_slot, harga_addon: 0, jumlah: h.jumlah, status, catatan: '', persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'admin', maklumat_tambahan: '', resit_url: '', resit_pada: '', resit_bil: 0 };
   };
   return {
     tetapan,
@@ -63,7 +70,7 @@ function seed() {
   };
 }
 
-const KEY = 'annur_demo_state_v1';
+const KEY = 'annur_demo_state_v2';
 let D;
 function load() {
   try {
@@ -82,6 +89,36 @@ const save = () => {
 };
 
 const settings = () => resolveTetapan(D.tetapan);
+
+// Lepaskan tempahan deposit wajib yang tiada resit selepas tempoh bayar (sama seperti server)
+function expireDemo() {
+  const s = settings();
+  const { iso } = nowMY();
+  let ubah = false;
+  for (const t of D.tempahan) {
+    const m = tamatPadaMs(t, s);
+    if (m !== null && Date.now() >= m) {
+      t.status = 'CANCEL';
+      t.dikemas_kini_oleh = 'sistem';
+      t.dikemas_kini_pada = iso;
+      ubah = true;
+    }
+  }
+  if (ubah) save();
+}
+
+function statusView(t) {
+  const s = settings();
+  const tamat = tamatPadaMs(t, s);
+  return {
+    tempahan: {
+      ref: t.ref, tarikh: t.tarikh, slot_label: t.slot_label, bil_slot: t.bil_slot, dewasa: t.dewasa, kanak: t.kanak, jumlah: t.jumlah, status: t.status,
+      resit: !!t.resit_pada, resit_bil: t.resit_bil || 0, tamat_pada: tamat ? isoMalaysia(tamat) : null,
+      tamat_tempoh: t.status === 'CANCEL' && t.dikemas_kini_oleh === 'sistem'
+    },
+    bayaran: t.status === 'PENDING' ? { ...paymentInfo(s), ada_qr: false, maks_resit: 3 } : null
+  };
+}
 const idx = (exclude) => new AvailabilityIndex(D.tempahan.filter((t) => t !== exclude));
 const res = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const err = (status, kod, mesej, extra = {}) => res({ ok: false, kod, mesej, ...extra }, status);
@@ -95,6 +132,8 @@ function publicConfig() {
   return {
     ...base,
     studio: publicTetapan(s),
+    soalan: parseSoalan(s.soalan_tambahan),
+    ada_qr: false,
     banners: D.banners.filter((b) => b.aktif !== false).sort(byOrder).map((b) => b.url),
     addons: D.addons.filter((a) => a.aktif).sort(byOrder).map((a) => ({ addon_id: a.addon_id, nama: a.nama, harga: a.harga ?? 0 })),
     hari_special: D.hari_special.filter((h) => h.tarikh >= today),
@@ -111,6 +150,7 @@ function publicConfig() {
 async function publicApi(op, method, q, body) {
   const { today, iso } = nowMY();
   const s = settings();
+  expireDemo();
   if (op === 'config') return res(publicConfig());
   if (op === 'reviews' && method === 'GET') return res({ ok: true, reviews: publicConfig().reviews });
   if (op === 'slots') {
@@ -133,18 +173,20 @@ async function publicApi(op, method, q, body) {
     const v = validateBookingInput(input, { today, maksDewasa: s.maks_dewasa, closed: Object.fromEntries(D.tarikh_tutup.map((t) => [t.tarikh, t.sebab || ''])) });
     if (!v.ok) return err(400, 'tidak-sah', 'Sila semak maklumat yang ditanda.', { errors: v.errors });
     const val = v.value;
+    const jw = validateJawapan(parseSoalan(s.soalan_tambahan), val.jawapan, val.addon_ids);
+    if (!jw.ok) return err(400, 'tidak-sah', 'Sila semak maklumat yang ditanda.', { errors: jw.errors });
     const h = computeBooking({ tarikh: val.tarikh, slotIds: val.slot_ids, addonIds: val.addon_ids, settings: s, slots: D.slots, addons: D.addons, hariSpecial: D.hari_special });
     if (!h.ok) return err(409, 'slot-diambil', 'Slot tidak lagi tersedia. Sila pilih slot lain.');
     const cap = checkCapacity(idx(), { tarikh: val.tarikh, slotIds: h.slot_ids }, D.slots);
     if (!cap.ok) return err(409, 'slot-diambil', 'Slot baru diambil orang lain. Sila pilih slot lain.', { slot_ids: cap.conflicts.map((x) => x.slot_id) });
-    const rec = { ref: generateRef(new Set(D.tempahan.map((t) => t.ref))), dicipta_pada: iso, nama: val.nama, telefon: val.telefon, emel: val.emel, tarikh: val.tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa: val.dewasa, kanak: val.kanak, addon: h.addon, harga_slot: h.harga_slot, harga_addon: h.harga_addon, jumlah: h.jumlah, status: 'PENDING', catatan: val.catatan, persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'pelanggan' };
+    const rec = { ref: generateRef(new Set(D.tempahan.map((t) => t.ref))), dicipta_pada: iso, nama: val.nama, telefon: val.telefon, emel: val.emel, tarikh: val.tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa: val.dewasa, kanak: val.kanak, addon: h.addon, harga_slot: h.harga_slot, harga_addon: h.harga_addon, jumlah: h.jumlah, status: 'PENDING', catatan: val.catatan, persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'pelanggan', maklumat_tambahan: jw.teks, resit_url: '', resit_pada: '', resit_bil: 0 };
     D.tempahan.push(rec);
     save();
     return res({
       ok: true,
       ref: rec.ref,
-      tempahan: { tarikh: rec.tarikh, slot_label: rec.slot_label, bil_slot: rec.bil_slot, dewasa: rec.dewasa, kanak: rec.kanak, addon: rec.addon, harga_slot: rec.harga_slot, harga_addon: rec.harga_addon, jumlah: rec.jumlah, jenis_hari: h.jenis_hari, status: rec.status },
-      bayaran: { deposit: s.deposit ?? 0, arahan_deposit: s.arahan_deposit || '', link_bayaran: s.link_bayaran || '' }
+      tempahan: { tarikh: rec.tarikh, slot_label: rec.slot_label, bil_slot: rec.bil_slot, dewasa: rec.dewasa, kanak: rec.kanak, addon: rec.addon, harga_slot: rec.harga_slot, harga_addon: rec.harga_addon, jumlah: rec.jumlah, jenis_hari: h.jenis_hari, status: rec.status, maklumat_tambahan: rec.maklumat_tambahan },
+      bayaran: { ...paymentInfo(s), ada_qr: false, tamat_pada: tamatPadaMs(rec, s) ? isoMalaysia(tamatPadaMs(rec, s)) : null }
     });
   }
   if (op === 'status') {
@@ -152,7 +194,29 @@ async function publicApi(op, method, q, body) {
     const tel = normalizePhone(body.telefon);
     const t = D.tempahan.find((x) => x.ref === ref && x.telefon === tel);
     if (!t) return err(404, 'tiada', 'Tiada tempahan sepadan. Semak Ref ID dan nombor telefon.');
-    return res({ ok: true, tempahan: { ref, tarikh: t.tarikh, slot_label: t.slot_label, bil_slot: t.bil_slot, dewasa: t.dewasa, kanak: t.kanak, jumlah: t.jumlah, status: t.status } });
+    return res({ ok: true, ...statusView(t) });
+  }
+  if (op === 'cari') {
+    const v = validateCariQuery(body);
+    if (!v.ok) return err(400, 'tidak-sah', 'Masukkan nombor telefon dan tarikh yang betul.');
+    const jumpa = D.tempahan.filter((x) => x.telefon === v.telefon && x.tarikh === v.tarikh).slice(0, 10);
+    if (!jumpa.length) return err(404, 'tiada', 'Tiada tempahan sepadan. Semak nombor telefon dan tarikh tempahan.');
+    return res({ ok: true, tempahan: jumpa.map((x) => ({ ref: x.ref, tarikh: x.tarikh, slot_label: x.slot_label, status: x.status })) });
+  }
+  if (op === 'resit') {
+    const ref = String(body.ref || '').trim().toUpperCase();
+    const t = isValidRef(ref) ? D.tempahan.find((x) => x.ref === ref && x.telefon === normalizePhone(body.telefon)) : null;
+    if (!t) return err(404, 'tiada', 'Tiada tempahan sepadan. Semak Ref ID dan nombor telefon.');
+    if (t.status === 'CANCEL') return err(409, 'batal', t.dikemas_kini_oleh === 'sistem' ? 'Tempoh bayaran deposit sudah tamat dan slot telah dilepaskan. Sila buat tempahan baharu.' : 'Tempahan ini telah dibatalkan.');
+    if (t.status !== 'PENDING') return err(409, 'sudah-sah', 'Deposit tempahan ini sudah disahkan. Tiada resit diperlukan.');
+    if ((t.resit_bil || 0) >= 3) return err(429, 'had-resit', 'Had 3 kali muat naik dicapai. Sila hubungi studio melalui WhatsApp.');
+    if (typeof body.gambar !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(body.gambar)) return err(400, 'gambar', 'Gambar resit tidak sah.');
+    t.resit_pada = iso;
+    t.resit_bil = (t.resit_bil || 0) + 1;
+    t.dikemas_kini_pada = iso;
+    t.dikemas_kini_oleh = 'pelanggan';
+    save();
+    return res({ ok: true, mesej: 'Resit diterima (mod demo: gambar tidak disimpan). Studio akan menyemak dan mengesahkan deposit anda.', ...statusView(t) });
   }
   if (op === 'reviews') {
     const v = validateReviewInput(body);
@@ -171,7 +235,7 @@ function me() {
     ok: true,
     demo: true,
     email: 'demo@contoh.com',
-    studio: { slug: 'demo', nama: s.nama_studio, url: location.origin + '/demo/', sheetUrl: '', conn: 'ok', sheet: 'ok', status: 'aktif', perluSetup: false },
+    studio: { slug: 'demo', nama: s.nama_studio, url: location.origin + '/demo/', sheetUrl: '', conn: 'ok', sheet: 'ok', status: 'aktif', perluSetup: false, gmail: '' },
     licence: { plan: 'percubaan', expires: addDays(today, 13), state: 'aktif', allowed: true, daysLeft: 13, reason: null, notice: { level: 'info', kod: 'percubaan' } },
     buyUrl: '/daftar/',
     harga: { bulan: 150, tahun: 1000 }
@@ -289,13 +353,16 @@ function putSettings({ bahagian, data }) {
 
 async function adminApi(path, method, q, body) {
   if (path === '/api/me') return res(me());
-  if (path === '/api/admin/bookings' && method === 'GET') return bookingsList(q);
+  if (path === '/api/admin/bookings' && method === 'GET') {
+    expireDemo();
+    return bookingsList(q);
+  }
   const bk = /^\/api\/admin\/bookings\/(AB-[A-Z0-9]+)$/.exec(path);
   if (bk && method === 'PATCH') return updateBooking(bk[1], body);
   if (path === '/api/admin/slots') return adminSlots(q);
   if (path === '/api/admin/settings' && method === 'GET') {
     const sorted = (l) => l.slice().sort(byOrder);
-    return res({ ok: true, bolehUbah: true, tetapan: settings(), banners: sorted(D.banners), slots: sorted(D.slots), addons: sorted(D.addons), hari_special: D.hari_special.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)), tarikh_tutup: D.tarikh_tutup.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)) });
+    return res({ ok: true, bolehUbah: true, gmail: '', tetapan: settings(), banners: sorted(D.banners), slots: sorted(D.slots), addons: sorted(D.addons), hari_special: D.hari_special.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)), tarikh_tutup: D.tarikh_tutup.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)) });
   }
   if (path === '/api/admin/settings' && method === 'PUT') return putSettings(body);
   if (path === '/api/admin/reviews' && method === 'GET') return res({ ok: true, reviews: D.reviews });
@@ -351,7 +418,7 @@ if (aktif) {
       body = {};
     }
     await new Promise((r) => setTimeout(r, 150)); // rasa rangkaian sebenar
-    const pub = /^\/api\/public\/[^/]+\/(config|slots|book|status|reviews)$/.exec(url.pathname);
+    const pub = /^\/api\/public\/[^/]+\/(config|slots|book|status|reviews|cari|resit)$/.exec(url.pathname);
     if (pub) return publicApi(pub[1], method, url.searchParams, body);
     return adminApi(url.pathname, method, url.searchParams, body);
   };

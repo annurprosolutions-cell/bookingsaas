@@ -3,7 +3,7 @@
 
 import { serialToDate } from './dates.js';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const LOG_MAX_ROWS = 5000;
 export const PLATFORM_NAME = 'Annur Booking';
 
@@ -20,7 +20,9 @@ export const HEADERS = {
   Tempahan: [
     'ref', 'dicipta_pada', 'nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'slot_label', 'bil_slot', 'dewasa',
     'kanak', 'addon', 'harga_slot', 'harga_addon', 'jumlah', 'status', 'catatan', 'persetujuan_pdpa',
-    'dikemas_kini_pada', 'dikemas_kini_oleh'
+    'dikemas_kini_pada', 'dikemas_kini_oleh',
+    // Skema 2 (Fasa 9): ditambah di hujung secara automatik pada Sheet lama
+    'maklumat_tambahan', 'resit_url', 'resit_pada', 'resit_bil'
   ],
   Review: ['id', 'dicipta_pada', 'tarikh', 'nama', 'bintang', 'komen', 'status'],
   Log: ['masa', 'pelaku', 'tindakan', 'sasaran', 'butiran']
@@ -31,7 +33,7 @@ export const COLUMN_TYPES = {
   Banner: { susunan: 'int', aktif: 'bool' },
   Slot: { susunan: 'int', aktif: 'bool', kapasiti: 'int' },
   Addon: { harga: 'number', aktif: 'bool', susunan: 'int' },
-  Tempahan: { bil_slot: 'int', dewasa: 'int', kanak: 'int', harga_slot: 'number', harga_addon: 'number', jumlah: 'number' },
+  Tempahan: { bil_slot: 'int', dewasa: 'int', kanak: 'int', harga_slot: 'number', harga_addon: 'number', jumlah: 'number', resit_bil: 'int' },
   Review: { bintang: 'int' }
 };
 
@@ -46,7 +48,8 @@ export const STATUS_TEMPAHAN = ['PENDING', 'DEPOSIT', 'SELESAI', 'CANCEL'];
 export const STATUS_REVIEW = ['MENUNGGU', 'LULUS', 'TOLAK'];
 
 // ---------------------------------------------------------------------------------------------
-// Tetapan (BSD 4: tab Tetapan). type: text | ml (berbilang baris) | url | hex | wa | number | int | bool
+// Tetapan (BSD 4: tab Tetapan). type: text | ml (berbilang baris) | url | hex | wa | number | int | bool | json
+// internal: true = ditulis oleh sistem sahaja (cth ID fail QR), ditolak jika dihantar oleh klien.
 // ---------------------------------------------------------------------------------------------
 export const TERMA_SEED = [
   '30 minit setiap sesi.',
@@ -60,6 +63,7 @@ export const TETAPAN_SPEC = {
   tajuk_hero: { type: 'text', max: 80, defaultFrom: 'nama_studio' },
   subtajuk_hero: { type: 'text', max: 140, default: '' },
   logo_url: { type: 'url', default: '' },
+  gambar_header: { type: 'url', default: '' },
   warna_utama: { type: 'hex', default: '#2563EB' },
   whatsapp: { type: 'wa', required: true },
   ticker: { type: 'text', max: 200, default: '' },
@@ -73,6 +77,13 @@ export const TETAPAN_SPEC = {
   deposit: { type: 'number', min: 0, default: 50 },
   arahan_deposit: { type: 'ml', max: 500, default: '' },
   link_bayaran: { type: 'url', default: '' },
+  deposit_wajib: { type: 'bool', default: false },
+  tempoh_bayar_minit: { type: 'int', min: 15, max: 1440, default: 60 },
+  bank_nama: { type: 'text', max: 60, default: '' },
+  bank_akaun: { type: 'text', max: 40, default: '' },
+  bank_pemegang: { type: 'text', max: 80, default: '' },
+  qr_fail: { type: 'text', max: 200, default: '', internal: true },
+  soalan_tambahan: { type: 'json', max: 4000, default: '[]' },
   terma: { type: 'ml', max: 2000, default: TERMA_SEED },
   faedah: { type: 'ml', max: 2000, default: '' },
   maks_dewasa: { type: 'int', min: 1, max: 50, default: 10 },
@@ -259,10 +270,29 @@ export function seedTetapan(values = {}) {
   return out;
 }
 
-// Config awam (BSD 5: tanpa arahan_deposit sebelum tempahan dibuat).
+// Config awam (BSD 5: tanpa arahan_deposit sebelum tempahan dibuat). Butiran bank dan ID fail QR juga
+// hanya diberi selepas tempahan (atau dengan Ref + telefon). Soalan tambahan dihantar sebagai senarai berasingan.
+export const PRIVATE_TETAPAN = ['arahan_deposit', 'bank_nama', 'bank_akaun', 'bank_pemegang', 'qr_fail', 'soalan_tambahan'];
 export function publicTetapan(tetapan) {
-  const { arahan_deposit, ...rest } = tetapan; // eslint-disable-line no-unused-vars
-  return rest;
+  const out = { ...tetapan };
+  for (const k of PRIVATE_TETAPAN) delete out[k];
+  return out;
+}
+
+// Maklumat bayaran untuk pelanggan selepas tempahan dibuat
+export function paymentInfo(tetapan) {
+  const s = tetapan || {};
+  return {
+    deposit: s.deposit ?? 0,
+    deposit_wajib: !!s.deposit_wajib,
+    tempoh_bayar_minit: s.tempoh_bayar_minit ?? 60,
+    arahan_deposit: s.arahan_deposit || '',
+    link_bayaran: s.link_bayaran || '',
+    bank_nama: s.bank_nama || '',
+    bank_akaun: s.bank_akaun || '',
+    bank_pemegang: s.bank_pemegang || '',
+    ada_qr: !!s.qr_fail
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

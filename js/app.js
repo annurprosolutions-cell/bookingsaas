@@ -106,8 +106,13 @@ function licenceNotice() {
   return notice(l.notice.level, msg, l.notice.kod === 'percubaan' ? null : langganBtn(l.plan === 'percubaan' || !l.plan ? 'Langgan sekarang' : 'Perbaharui'));
 }
 
+const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+const scopeGmail = () => CFG.scopes + ' ' + GMAIL_SCOPE;
+
 function reconnectFlow(btn, out) {
-  const p = requestCode({ clientId: CFG.googleClientId, scope: CFG.scopes, loginHint: me.email });
+  // Jika emel automatik pernah dihidupkan, minta skop Gmail sekali supaya token baharu tidak kehilangannya
+  const gm = me.studio.gmail === 'ok' || me.studio.gmail === 'putus';
+  const p = requestCode({ clientId: CFG.googleClientId, scope: gm ? scopeGmail() : CFG.scopes, loginHint: me.email, prompt: gm ? 'consent' : undefined });
   setBusy(btn, true, 'Menunggu Google...');
   p.then(async (code) => {
     setBusy(btn, true, 'Menyambung semula...');
@@ -127,6 +132,48 @@ function reconnectFlow(btn, out) {
     setBusy(btn, false);
     clear(out, notice('urgent', (e && e.mesej) || 'Gagal. Cuba lagi.'));
   });
+}
+
+// Emel automatik melalui Gmail studio sendiri (skop gmail.send, diminta hanya bila pemilik hidupkan)
+function kadEmel() {
+  const g = me.studio.gmail || '';
+  const out = h('div', {});
+  const badge = g === 'ok' ? ['Aktif', 'b-ok'] : g === 'putus' ? ['Terputus', 'b-bad'] : ['Tidak aktif', 'b-info'];
+  const hidup = h('button', { class: 'btn' + (g === 'ok' ? ' secondary' : ''), type: 'button' }, icon('envelope'), g === 'ok' ? 'Sambung semula Gmail' : 'Hidupkan emel automatik');
+  hidup.addEventListener('click', () => {
+    const p = requestCode({ clientId: CFG.googleClientId, scope: scopeGmail(), loginHint: me.email, prompt: 'consent' });
+    setBusy(hidup, true, 'Menunggu Google...');
+    p.then(async (code) => {
+      setBusy(hidup, true, 'Menyimpan...');
+      const r = await api('/api/admin/gmail', { method: 'POST', body: { code } });
+      setBusy(hidup, false);
+      if (!r.ok || !r.data.ok) return clear(out, notice('urgent', r.data.mesej || 'Gagal. Cuba lagi.'));
+      toast(r.data.ujian ? 'Emel automatik aktif. Semak inbox anda untuk emel ujian.' : 'Emel automatik aktif.', 5000);
+      const d = await loadMe();
+      if (d) me = d;
+      route();
+    }).catch((e) => {
+      setBusy(hidup, false);
+      clear(out, notice('urgent', (e && e.mesej) || 'Gagal. Cuba lagi.'));
+    });
+  });
+  const matikan = g ? h('button', { class: 'btn ghost small', type: 'button' }, 'Matikan emel automatik') : null;
+  if (matikan) matikan.addEventListener('click', async () => {
+    if (!confirm('Matikan emel automatik? Pelanggan tidak lagi menerima emel pengesahan.')) return;
+    setBusy(matikan, true);
+    const r = await api('/api/admin/gmail', { method: 'POST', body: { matikan: true } });
+    setBusy(matikan, false);
+    if (!r.ok) return clear(out, notice('urgent', r.data.mesej || 'Gagal.'));
+    const d = await loadMe();
+    if (d) me = d;
+    route();
+  });
+  return h('div', { class: 'card stack' },
+    h('div', { class: 'head-row' }, h('h2', {}, 'Emel automatik'), h('span', { class: 'badge ' + badge[1] }, badge[0])),
+    h('p', { class: 'muted small mb0' }, `Emel dihantar dari Gmail anda sendiri (${me.email}): pengesahan tempahan dan deposit kepada pelanggan, serta notifikasi tempahan baharu dan resit kepada anda. Annur Booking hanya boleh MENGHANTAR emel, tidak boleh membaca inbox anda.`),
+    g === 'putus' ? notice('urgent', 'Kebenaran Gmail ditarik balik atau tamat. Tekan butang di bawah untuk sambung semula.') : null,
+    g ? null : h('p', { class: 'caption mb0' }, 'Bila tekan, Google akan minta kebenaran "Hantar emel bagi pihak anda". Pastikan kotak itu DITANDA.'),
+    hidup, matikan, out);
 }
 
 function reconnectButton(primary) {
@@ -265,6 +312,7 @@ function viewAkaun(el) {
       h('div', { class: 'head-row' }, h('h2', {}, 'Sambungan Google'), h('span', { class: 'badge ' + (putus ? 'b-bad' : 'b-ok') }, putus ? 'Terputus' : 'Bersambung')),
       h('p', { class: 'muted small mb0' }, 'Annur Booking hanya boleh membuka fail yang ia cipta sendiri dalam Drive anda.'),
       reconnectButton(putus)),
+    putus ? null : kadEmel(),
     h('div', { class: 'card flat' },
       h('h2', {}, 'Zon bahaya'),
       h('p', { class: 'muted small' }, 'Putuskan sambungan dan padam akaun Annur Booking. Google Sheet anda tidak dipadam.'),

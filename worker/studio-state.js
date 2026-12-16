@@ -10,13 +10,15 @@
 // memegang HMAC telefon (bukan nombor mentah) bersama medan terhad (tarikh, slot, status, jumlah).
 
 import { createMutex } from './lib/mutex.js';
-import { valuesBatchGet, valuesAppend, valuesGet, valuesUpdate, a1, colLetter, GoogleError } from './lib/google.js';
+import { valuesBatchGet, valuesAppend, valuesGet, valuesUpdate, valuesBatchUpdate, a1, colLetter, driveFileUrl, GoogleError } from './lib/google.js';
+import { muatNaikGambar, bacaGambar } from './drive-files.js';
 import { appendLog } from './sheet-log.js';
 import { withGoogle } from './registry.js';
-import { parseTable, tetapanFromRows, objectToRow, publicTetapan, HEADERS } from '../js/core/sheet-schema.js';
+import { parseTable, tetapanFromRows, objectToRow, publicTetapan, paymentInfo, HEADERS } from '../js/core/sheet-schema.js';
+import { tamatPadaMs, isExpired, isoMalaysia } from '../js/core/deposit.js';
 import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan, checkStatusChange, slotIdList, kapasitiSlot } from '../js/core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen, fromSen } from '../js/core/pricing.js';
-import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput } from '../js/core/validate.js';
+import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput, parseSoalan, validateJawapan } from '../js/core/validate.js';
 import { isValidDate } from '../js/core/dates.js';
 
 export const CONFIG_TTL_MS = 60 * 1000;
@@ -29,8 +31,14 @@ export const LIMITS = {
   book: { max: 10, ms: 10 * 60 * 1000 },
   status: { max: 10, ms: 60 * 1000 },
   statusRef: { max: 6, ms: 10 * 60 * 1000 },
-  review: { max: 3, ms: 10 * 60 * 1000 }
+  review: { max: 3, ms: 10 * 60 * 1000 },
+  cari: { max: 5, ms: 10 * 60 * 1000 },
+  resit: { max: 10, ms: 10 * 60 * 1000 }
 };
+export const MAX_RESIT = 3;
+
+// Medan studio yang diperlukan oleh emel (Worker yang menghantar, bukan DO)
+const studioRingkas = (s) => ({ nama_studio: s.nama_studio, whatsapp: s.whatsapp, alamat: s.alamat });
 
 const enc = new TextEncoder();
 
@@ -42,7 +50,8 @@ function byOrder(a, b) {
 // Pautan bukan https (cth "javascript:") dibuang sebelum sampai ke pelayar pelanggan.
 export function sanitizeStudio(s) {
   const out = { ...s };
-  for (const k of ['logo_url', 'maps_url', 'link_bayaran']) out[k] = isHttpsUrl(out[k]) ? out[k] : '';
+  for (const k of ['logo_url', 'maps_url', 'link_bayaran', 'gambar_header']) out[k] = isHttpsUrl(out[k]) ? out[k] : '';
+  out.qr_fail = /^[A-Za-z0-9_-]{10,200}$/.test(out.qr_fail || '') ? out.qr_fail : '';
   const wa = normalizePhone(out.whatsapp);
   out.whatsapp = /^[0-9]{9,15}$/.test(wa) ? wa : '';
   out.warna_utama = isHexColour(out.warna_utama) ? out.warna_utama.toUpperCase() : '#2563EB';
@@ -112,8 +121,57 @@ export class StudioState {
       dewasa: r.dewasa,
       kanak: r.kanak,
       jumlah: r.jumlah,
-      status: r.status
+      status: r.status,
+      dicipta_pada: r.dicipta_pada,
+      dikemas_kini_oleh: r.dikemas_kini_oleh,
+      resit_pada: r.resit_pada || '',
+      resit_bil: r.resit_bil || 0
     };
+  }
+
+  // Skema 2: tambah lajur baharu di hujung header Tempahan Sheet lama (sekali sahaja, tidak menyentuh data)
+  async migrateTempahan(tenant) {
+    if (!this.headersFromSheet) return;
+    const hilang = HEADERS.Tempahan.filter((h) => !this.headers.includes(h));
+    if (!hilang.length) return;
+    try {
+      await withGoogle(this.env, this.deps(), tenant, (a) => valuesUpdate(this.fetch, a, tenant.sheetId, a1('Tempahan', colLetter(this.headers.length) + '1'), [hilang]));
+      this.headers = this.headers.concat(hilang);
+    } catch {
+      /* Sheet dilindungi dsb: lajur baharu tidak ditulis, tempahan tetap berjalan */
+    }
+  }
+
+  // Deposit wajib: lepaskan slot tempahan PENDING yang tiada resit selepas tempoh tamat (tulis CANCEL ke Sheet)
+  async expireDue(tenant) {
+    const s = this.cfg && this.cfg.settings;
+    if (!s || !s.deposit_wajib || !this.idx) return 0;
+    const now = this.now();
+    const due = new Set([...this.byRef.entries()].filter(([, e]) => isExpired(e, s, now)).map(([ref]) => ref));
+    if (!due.size) return 0;
+    const r = await withGoogle(this.env, this.deps(), tenant, (a) => valuesGet(this.fetch, a, tenant.sheetId, a1('Tempahan', 'A:AZ')));
+    const rows = await this.applyTempahan(r.values || []);
+    const tamat = rows.filter((x) => due.has(x.ref) && isExpired(x, s, now));
+    if (!tamat.length) return 0;
+    const nowIso = isoMalaysia(now);
+    const col = (h) => this.headers.indexOf(h);
+    const data = [];
+    for (const x of tamat) {
+      const set = (h, v) => col(h) >= 0 && data.push({ range: a1('Tempahan', `${colLetter(col(h))}${x._baris}`), values: [[v]] });
+      set('status', 'CANCEL');
+      set('dikemas_kini_pada', nowIso);
+      set('dikemas_kini_oleh', 'sistem');
+    }
+    await withGoogle(this.env, this.deps(), tenant, async (a) => {
+      await valuesBatchUpdate(this.fetch, a, tenant.sheetId, data);
+      await appendLog(this.fetch, a, tenant.sheetId, tamat.map((x) => [nowIso, 'sistem', 'tamat-tempoh', x.ref, 'status PENDING -> CANCEL (tiada resit deposit dalam tempoh)']));
+    });
+    for (const x of tamat) {
+      const next = { ...x, status: 'CANCEL', dikemas_kini_pada: nowIso, dikemas_kini_oleh: 'sistem' };
+      this.idx.replace(x, next);
+      this.byRef.set(x.ref, await this.entry(next));
+    }
+    return tamat.length;
   }
 
   // ---- muat dari Sheet (satu panggilan batchGet untuk apa sahaja yang basi) ----
@@ -146,13 +204,17 @@ export class StudioState {
       };
       this.cfgAt = now;
     }
-    if (needIdx) await this.applyTempahan(vals.Tempahan, now);
+    if (needIdx) {
+      await this.applyTempahan(vals.Tempahan, now);
+      await this.migrateTempahan(tenant);
+    }
   }
 
   // Bina semula indeks dari nilai mentah tab Tempahan. Pulangkan baris (dengan _baris) untuk kegunaan admin.
   async applyTempahan(values, now = this.now()) {
     const { headers, rows } = parseTable('Tempahan', values);
     this.headers = headers.length ? headers : HEADERS.Tempahan;
+    this.headersFromSheet = headers.length > 0;
     const idx = new AvailabilityIndex();
     const refs = new Set();
     const byRef = new Map();
@@ -186,6 +248,8 @@ export class StudioState {
         hari_special: c.hariSpecial.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, label: h.label || '' })),
         tarikh_tutup: c.tarikhTutup.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, sebab: h.sebab || '' })),
         ada_slot: c.slots.some((s) => s.aktif),
+        soalan: parseSoalan(c.settings.soalan_tambahan).map((q) => ({ id: q.id, label: q.label, jenis: q.jenis, wajib: q.wajib, addon_ids: q.addon_ids })),
+        ada_qr: !!c.settings.qr_fail,
         reviews: {
           jumlah: c.reviews.length,
           purata: c.reviews.length ? Math.round((c.reviews.reduce((t, r) => t + r.bintang, 0) / c.reviews.length) * 10) / 10 : null,
@@ -199,6 +263,7 @@ export class StudioState {
   async slots(tenant, date, today) {
     return this.lock(async () => {
       await this.ensure(tenant, { config: true, index: true });
+      await this.expireDue(tenant);
       const c = this.cfg;
       const tutup = c.tarikhTutup.find((t) => t.tarikh === date);
       const harga = pricePerSlot(date, c.settings, c.hariSpecial);
@@ -224,6 +289,7 @@ export class StudioState {
         return { status: 429, ok: false, kod: 'had-kadar', mesej: 'Terlalu banyak cubaan. Sila cuba lagi dalam beberapa minit.' };
       }
       await this.ensure(tenant, { config: true, index: true });
+      await this.expireDue(tenant);
       const c = this.cfg;
       const s = c.settings;
       if (!s.tempahan_aktif) return { status: 403, ok: false, kod: 'tertutup', tertutup: 'ditutup', mesej: 'Tempahan ditutup buat masa ini.' };
@@ -234,6 +300,8 @@ export class StudioState {
       const v = validateBookingInput(input, { today, maksDewasa: s.maks_dewasa, closed: this.closedMap() });
       if (!v.ok) return { status: 400, ok: false, kod: 'tidak-sah', mesej: 'Sila semak maklumat yang ditanda.', errors: v.errors };
       const val = v.value;
+      const jw = validateJawapan(parseSoalan(s.soalan_tambahan), val.jawapan, val.addon_ids);
+      if (!jw.ok) return { status: 400, ok: false, kod: 'tidak-sah', mesej: 'Sila semak maklumat yang ditanda.', errors: jw.errors };
 
       const harga = computeBooking({ tarikh: val.tarikh, slotIds: val.slot_ids, addonIds: val.addon_ids, settings: s, slots: c.slots, addons: c.addons, hariSpecial: c.hariSpecial });
       if (!harga.ok) {
@@ -274,7 +342,11 @@ export class StudioState {
         catatan: val.catatan,
         persetujuan_pdpa: 'TRUE ' + nowIso,
         dikemas_kini_pada: nowIso,
-        dikemas_kini_oleh: 'pelanggan'
+        dikemas_kini_oleh: 'pelanggan',
+        maklumat_tambahan: jw.teks,
+        resit_url: '',
+        resit_pada: '',
+        resit_bil: 0
       };
       const row = objectToRow('Tempahan', rec, this.headers);
       try {
@@ -288,6 +360,8 @@ export class StudioState {
       this.refs.add(rec.ref);
       this.byRef.set(rec.ref, await this.entry(rec));
 
+      const bayaran = paymentInfo(s);
+      const tamat = tamatPadaMs(rec, s);
       return {
         status: 200,
         ok: true,
@@ -295,10 +369,12 @@ export class StudioState {
         tempahan: {
           tarikh: rec.tarikh, slot_label: rec.slot_label, bil_slot: rec.bil_slot, dewasa: rec.dewasa, kanak: rec.kanak,
           addon: rec.addon, harga_slot: rec.harga_slot, harga_addon: rec.harga_addon, jumlah: rec.jumlah,
-          jenis_hari: harga.jenis_hari, status: rec.status
+          jenis_hari: harga.jenis_hari, status: rec.status, maklumat_tambahan: rec.maklumat_tambahan
         },
-        // arahan_deposit hanya didedahkan SELEPAS tempahan dibuat (BSD 5)
-        bayaran: { deposit: s.deposit ?? 0, arahan_deposit: s.arahan_deposit || '', link_bayaran: s.link_bayaran || '' }
+        // Butiran bayaran hanya didedahkan SELEPAS tempahan dibuat (BSD 5)
+        bayaran: { ...bayaran, tamat_pada: tamat ? isoMalaysia(tamat) : null },
+        // Untuk emel (dibuang oleh Worker sebelum respons dihantar kepada pelanggan)
+        _notif: { rec, studio: studioRingkas(s), bayaran, tamat }
       };
     });
   }
@@ -309,15 +385,100 @@ export class StudioState {
       if (!this.rate('status', ipKey) || !this.rate('statusRef', ref)) {
         return { status: 429, ok: false, kod: 'had-kadar', mesej: 'Terlalu banyak cubaan. Sila cuba lagi sebentar.' };
       }
-      await this.ensure(tenant, { config: false, index: true });
+      await this.ensure(tenant, { config: true, index: true });
+      await this.expireDue(tenant);
       const e = this.byRef.get(ref);
       const h = await this.phoneHash(telefon);
       if (!e || e.h !== h) return { status: 404, ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak Ref ID dan nombor telefon.' };
+      return { status: 200, ok: true, ...this.statusView(ref, e) };
+    });
+  }
+
+  statusView(ref, e) {
+    const s = this.cfg.settings;
+    const tamat = tamatPadaMs(e, s);
+    return {
+      tempahan: {
+        ref, tarikh: e.tarikh, slot_label: e.slot_label, bil_slot: e.bil_slot, dewasa: e.dewasa, kanak: e.kanak, jumlah: e.jumlah, status: e.status,
+        resit: !!e.resit_pada, resit_bil: e.resit_bil || 0, tamat_pada: tamat ? isoMalaysia(tamat) : null,
+        tamat_tempoh: e.status === 'CANCEL' && e.dikemas_kini_oleh === 'sistem'
+      },
+      // Butiran bayaran hanya untuk tempahan yang masih menunggu deposit
+      bayaran: e.status === 'PENDING' ? { ...paymentInfo(s), maks_resit: MAX_RESIT } : null
+    };
+  }
+
+  // ---- lupa Ref ID: telefon + tarikh tempahan mesti sepadan ----
+  async cari(tenant, { telefon, tarikh, ipKey }) {
+    return this.lock(async () => {
+      if (!this.rate('cari', ipKey)) return { status: 429, ok: false, kod: 'had-kadar', mesej: 'Terlalu banyak cubaan. Sila cuba lagi dalam beberapa minit.' };
+      await this.ensure(tenant, { config: true, index: true });
+      await this.expireDue(tenant);
+      const h = await this.phoneHash(telefon);
+      const jumpa = [...this.byRef.entries()].filter(([, e]) => e.h === h && e.tarikh === tarikh).slice(0, 10);
+      if (!jumpa.length) return { status: 404, ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak nombor telefon dan tarikh tempahan.' };
+      return { status: 200, ok: true, tempahan: jumpa.map(([ref, e]) => ({ ref, tarikh: e.tarikh, slot_label: e.slot_label, status: e.status })) };
+    });
+  }
+
+  // ---- muat naik resit deposit (Ref + telefon) -> Drive pemilik studio, pautan ke Sheet ----
+  async resit(tenant, { ref, telefon, gambar, ipKey, nowIso }) {
+    return this.lock(async () => {
+      if (!this.rate('resit', ipKey)) return { status: 429, ok: false, kod: 'had-kadar', mesej: 'Terlalu banyak cubaan. Sila cuba lagi dalam beberapa minit.' };
+      await this.ensure(tenant, { config: true, index: true });
+      await this.expireDue(tenant);
+      const e = this.byRef.get(ref);
+      if (!e || e.h !== (await this.phoneHash(telefon))) return { status: 404, ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak Ref ID dan nombor telefon.' };
+      if (e.status === 'CANCEL') {
+        return { status: 409, ok: false, kod: 'batal', mesej: e.dikemas_kini_oleh === 'sistem' ? 'Tempoh bayaran deposit sudah tamat dan slot telah dilepaskan. Sila buat tempahan baharu.' : 'Tempahan ini telah dibatalkan.' };
+      }
+      if (e.status !== 'PENDING') return { status: 409, ok: false, kod: 'sudah-sah', mesej: 'Deposit tempahan ini sudah disahkan. Tiada resit diperlukan.' };
+      if ((e.resit_bil || 0) >= MAX_RESIT) return { status: 429, ok: false, kod: 'had-resit', mesej: `Had ${MAX_RESIT} kali muat naik dicapai. Sila hubungi studio melalui WhatsApp.` };
+      const img = bacaGambar(gambar);
+      if (!img) return { status: 400, ok: false, kod: 'gambar', mesej: 'Gambar resit tidak sah. Guna gambar JPG atau PNG (maksimum 1.5 MB).' };
+      if (!this.headers.includes('resit_url')) return { status: 503, ok: false, kod: 'sheet-rosak', mesej: 'Resit tidak dapat diterima buat masa ini. Sila hantar melalui WhatsApp studio.' };
+
+      const n = (e.resit_bil || 0) + 1;
+      const fail = await muatNaikGambar(this.env, this.deps(), tenant, { nama: `resit-${ref}-${n}.${img.mime === 'image/png' ? 'png' : 'jpg'}`, bytes: img.bytes, mime: img.mime });
+      const url = fail.webViewLink || driveFileUrl(fail.id);
+
+      // Baca segar untuk nombor baris yang tepat (studio mungkin menyusun semula Sheet)
+      const r = await withGoogle(this.env, this.deps(), tenant, (a) => valuesGet(this.fetch, a, tenant.sheetId, a1('Tempahan', 'A:AZ')));
+      const rows = await this.applyTempahan(r.values || []);
+      await this.migrateTempahan(tenant);
+      const old = rows.find((x) => x.ref === ref);
+      if (!old) return { status: 404, ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak Ref ID dan nombor telefon.' };
+      const next = { ...old, resit_url: url, resit_pada: nowIso, resit_bil: (old.resit_bil || 0) + 1, dikemas_kini_pada: nowIso, dikemas_kini_oleh: 'pelanggan' };
+      const lastCol = colLetter(this.headers.length - 1);
+      await withGoogle(this.env, this.deps(), tenant, async (a) => {
+        await valuesUpdate(this.fetch, a, tenant.sheetId, a1('Tempahan', `A${old._baris}:${lastCol}${old._baris}`), [objectToRow('Tempahan', next, this.headers)]);
+        await appendLog(this.fetch, a, tenant.sheetId, [[nowIso, 'pelanggan', 'resit', ref, `resit ke-${next.resit_bil} dimuat naik`]]);
+      });
+      this.idx.replace(old, next);
+      const en = await this.entry(next);
+      this.byRef.set(ref, en);
       return {
         status: 200,
         ok: true,
-        tempahan: { ref, tarikh: e.tarikh, slot_label: e.slot_label, bil_slot: e.bil_slot, dewasa: e.dewasa, kanak: e.kanak, jumlah: e.jumlah, status: e.status }
+        mesej: 'Resit diterima. Studio akan menyemak dan mengesahkan deposit anda.',
+        ...this.statusView(ref, en),
+        _notif: { rec: next, studio: studioRingkas(this.cfg.settings), resitUrl: url }
       };
+    });
+  }
+
+  // Dipanggil sebelum dashboard membaca Sheet, dan selepas tetapan berubah
+  async expire(tenant) {
+    return this.lock(async () => {
+      await this.ensure(tenant, { config: true, index: true });
+      return { status: 200, ok: true, dilepaskan: await this.expireDue(tenant) };
+    });
+  }
+
+  async qrFail(tenant) {
+    return this.lock(async () => {
+      await this.ensure(tenant, { config: true });
+      return { status: 200, ok: true, id: this.cfg.settings.qr_fail || '' };
     });
   }
 }
@@ -428,7 +589,8 @@ StudioState.prototype.adminUpdate = function (tenant, { ref, changes, today, now
     });
     this.idx.replace(old, next);
     this.byRef.set(ref, await this.entry(next));
-    return { status: 200, ok: true, tempahan: next };
+    const depositSah = old.status === 'PENDING' && next.status === 'DEPOSIT';
+    return { status: 200, ok: true, tempahan: next, ...(depositSah ? { _notif: { jenis: 'deposit', rec: next, studio: studioRingkas(c.settings) } } : {}) };
   });
 };
 

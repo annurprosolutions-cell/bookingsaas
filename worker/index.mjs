@@ -5,11 +5,11 @@ import { json, error, bearer, sameOrigin, HttpError, SECURITY_HEADERS } from './
 import { safeEqual } from './lib/crypto.js';
 import { GoogleError } from './lib/google.js';
 import { setupCheck } from './setup-check.js';
-import { authGoogle, authLogout, me, reconnect, deleteAccount } from './auth.js';
+import { authGoogle, authLogout, me, reconnect, deleteAccount, gmailAccess } from './auth.js';
 import { slugCheck, tenantSetup } from './tenant.js';
 import { SetupError } from './sheet-setup.js';
 import { publicApi, studioPage, studioManifest } from './public.js';
-import { listBookings, updateBooking, adminSlots, exportCsv, getSettings, putSettings, listReviews, updateReview } from './admin.js';
+import { listBookings, updateBooking, adminSlots, exportCsv, getSettings, putSettings, listReviews, updateReview, uploadQr } from './admin.js';
 import { platformAuth, platformLogin, platformOverview, platformLicence, platformTenant, platformBcl, platformCsv } from './platform.js';
 import { bclWebhook } from './bcl.js';
 import { TenantLock } from './tenant-lock.js';
@@ -39,6 +39,8 @@ const ROUTES = [
   ['PUT', '/api/admin/settings', putSettings, true],
   ['GET', '/api/admin/reviews', listReviews, false],
   ['PATCH', '/api/admin/reviews', updateReview, true],
+  ['POST', '/api/admin/qr', uploadQr, true],
+  ['POST', '/api/admin/gmail', gmailAccess, true],
   ['POST', '/api/platform/login', platformLogin, true],
   ['GET', '/api/platform/overview', platformOverview, false],
   ['POST', '/api/platform/licence', platformLicence, true],
@@ -105,7 +107,7 @@ export async function handle(request, env, deps = {}) {
       }
     }
 
-    const pub = /^\/api\/public\/([^/]{1,40})\/(config|slots|book|status|reviews)$/.exec(path);
+    const pub = /^\/api\/public\/([^/]{1,40})\/(config|slots|book|status|reviews|cari|resit|qr)$/.exec(path);
     if (pub) {
       if (request.method === 'POST' && !sameOrigin(request, env)) return error(403, 'origin', 'Origin tidak dibenarkan');
       try {

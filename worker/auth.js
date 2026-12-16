@@ -2,7 +2,8 @@
 
 import { json, readJson, HttpError } from './lib/http.js';
 import { encryptText, decryptText, randomId } from './lib/crypto.js';
-import { exchangeCode, revokeToken, readIdToken, hasScope, DRIVE_FILE_SCOPE, sheetUrl, driveGetFile, GoogleError } from './lib/google.js';
+import { exchangeCode, revokeToken, readIdToken, hasScope, DRIVE_FILE_SCOPE, GMAIL_SEND_SCOPE, sheetUrl, driveGetFile, GoogleError } from './lib/google.js';
+import { hantarEmel } from './emel.js';
 import { isoMY, todayMY } from './lib/time.js';
 import { issueSession, requireTenant } from './lib/session.js';
 import { getTenant, putTenant, getLicence, putLicence, registry, withGoogle, withLease, forgetToken } from './registry.js';
@@ -61,6 +62,13 @@ async function exchangeAndCheck(env, deps, code) {
   return { tok, email: id.email };
 }
 
+// Status emel automatik bila refresh token diganti: token baharu tanpa skop Gmail = emel terputus
+function gmailSelepas(tenant, tok, rtBaru) {
+  const g = tenant && tenant.gmail;
+  if (!rtBaru || !g) return g || '';
+  return hasScope(tok.scope, GMAIL_SEND_SCOPE) ? 'ok' : 'putus';
+}
+
 const TIADA_RT = {
   ok: false,
   kod: 'tiada-refresh-token',
@@ -107,11 +115,11 @@ export async function authGoogle(request, env, deps) {
     tenant = r.baru ? draf : await getTenant(env, r.tid);
     if (!tenant) throw new HttpError(503, 'cuba-lagi', 'Sila cuba sebentar lagi.');
     if (!r.baru && rtBaru) {
-      tenant = { ...tenant, rt, conn: 'ok' };
+      tenant = { ...tenant, rt, conn: 'ok', gmail: gmailSelepas(tenant, tok, rtBaru) };
       await putTenant(env, tenant);
     }
   } else if (rtBaru || tenant.conn !== 'ok') {
-    tenant = { ...tenant, rt, conn: 'ok' };
+    tenant = { ...tenant, rt, conn: 'ok', gmail: gmailSelepas(tenant, tok, rtBaru) };
     await putTenant(env, tenant);
   }
 
@@ -199,7 +207,8 @@ export async function me(request, env, deps) {
       conn: tenant.conn,
       sheet,
       status: tenant.status,
-      perluSetup: !tenant.slug
+      perluSetup: !tenant.slug,
+      gmail: tenant.gmail || ''
     },
     licence: licenceView(env, lic, deps.now()),
     buyUrl: env.BUY_URL || '',
@@ -225,7 +234,7 @@ export async function reconnect(request, env, deps) {
     await revokeToken(deps.fetch, tok.access_token);
     return json(TIADA_RT);
   }
-  let t = { ...tenant, rt: rtBaru ? await encryptText(tok.refresh_token, env.TOKEN_ENC_KEY) : tenant.rt, conn: 'ok' };
+  let t = { ...tenant, rt: rtBaru ? await encryptText(tok.refresh_token, env.TOKEN_ENC_KEY) : tenant.rt, conn: 'ok', gmail: gmailSelepas(tenant, tok, rtBaru) };
   await putTenant(env, t);
 
   // BSD 6.1: reconnect juga menyemak dan membaiki Sheet
@@ -255,6 +264,47 @@ export async function reconnect(request, env, deps) {
     sheetUrl: t.sheetId ? sheetUrl(t.sheetId) : '',
     dibaiki: sheet ? { tabBaru: sheet.tabBaru, lajurDitambah: sheet.lajurDitambah } : null
   });
+}
+
+// POST /api/admin/gmail  { code }  -> hidupkan emel automatik (kebenaran Gmail "hantar sahaja")
+//                         { matikan: true } -> berhenti menghantar emel (kebenaran Google kekal sehingga ditarik balik)
+// Kebenaran diminta secara berperingkat: hanya studio yang mahu emel diminta skop gmail.send.
+export async function gmailAccess(request, env, deps) {
+  requireXhr(request);
+  requireGoogleConfig(env);
+  const { tenant } = await requireTenant(request, env, deps);
+  const b = await readJson(request, 4096);
+  if (b.matikan === true) {
+    await putTenant(env, { ...tenant, gmail: '' });
+    return json({ ok: true, gmail: '' });
+  }
+  const code = typeof b.code === 'string' ? b.code : '';
+  if (!code || code.length > 2048) throw new HttpError(400, 'tiada-kod', 'Kod Google tiada');
+  const x = await exchangeAndCheck(env, deps, code);
+  if (x.res) return x.res;
+  const { tok, email } = x;
+  if (email !== tenant.ownerEmail) {
+    await revokeToken(deps.fetch, tok.access_token);
+    throw new HttpError(403, 'emel-lain', `Sila guna akaun Google yang sama (${tenant.ownerEmail}).`);
+  }
+  // JANGAN tarik balik token di sini: itu akan memutuskan akses Sheet studio sekali
+  if (!hasScope(tok.scope, GMAIL_SEND_SCOPE)) {
+    return json({ ok: false, kod: 'tiada-skop-gmail', mesej: 'Kebenaran "Hantar emel" tidak ditanda. Tekan sekali lagi dan TANDA kotak Gmail.' });
+  }
+  const rtBaru = typeof tok.refresh_token === 'string' && tok.refresh_token.length > 0;
+  const t = { ...tenant, rt: rtBaru ? await encryptText(tok.refresh_token, env.TOKEN_ENC_KEY) : tenant.rt, conn: 'ok', gmail: 'ok' };
+  await putTenant(env, t);
+  forgetToken(tenant);
+  // Emel ujian kepada pemilik sendiri: bukti sebenar bahawa penghantaran berfungsi
+  const nama = t.shopName || 'Studio';
+  const ujian = await hantarEmel(env, deps, t, nama, [{
+    to: t.ownerEmail,
+    subject: `Emel automatik dihidupkan (${nama})`,
+    text: `Emel automatik Annur Booking untuk ${nama} kini aktif.\n\nPelanggan akan menerima emel pengesahan tempahan dan deposit dari alamat ini, dan anda akan menerima notifikasi tempahan baharu dan resit.\n\nDihantar melalui Annur Booking`,
+    html: `<p>Emel automatik Annur Booking untuk <b>${nama.replace(/[&<>"']/g, '')}</b> kini aktif.</p><p>Pelanggan akan menerima emel pengesahan tempahan dan deposit dari alamat ini, dan anda akan menerima notifikasi tempahan baharu dan resit.</p><p style="color:#64748B">Dihantar melalui Annur Booking</p>`
+  }]);
+  const akhir = (await getTenant(env, t.tid)) || t;
+  return json({ ok: true, gmail: akhir.gmail || '', ujian: ujian === 1 });
 }
 
 // DELETE /api/admin/account  { sahkan: <slug> }  (F-14)

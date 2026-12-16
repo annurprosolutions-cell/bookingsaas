@@ -152,11 +152,10 @@ export function validateBookingInput(raw, ctx) {
   const telefon = normalizePhone(r.telefon);
   if (!isValidPhone(telefon)) errors.telefon = 'Nombor telefon tidak sah (9 hingga 13 digit).';
 
-  let emel = '';
-  if (r.emel !== undefined && r.emel !== null && String(r.emel).trim() !== '') {
-    emel = typeof r.emel === 'string' ? r.emel.trim() : '';
-    if (!isEmail(emel)) errors.emel = 'Format emel tidak sah.';
-  }
+  // Emel pelanggan WAJIB (Fasa 9): pengesahan tempahan dan bayaran dihantar ke sini
+  const emel = typeof r.emel === 'string' ? r.emel.trim() : '';
+  if (!emel) errors.emel = 'Sila isi emel.';
+  else if (!isEmail(emel)) errors.emel = 'Format emel tidak sah.';
 
   const tarikh = typeof r.tarikh === 'string' ? r.tarikh : '';
   const dt = checkBookingDate(tarikh, ctx.today, ctx.closed || {});
@@ -190,8 +189,15 @@ export function validateBookingInput(raw, ctx) {
 
   if (r.pdpa !== true) errors.pdpa = 'Sila setuju dengan notis privasi untuk meneruskan.';
 
+  // Jawapan soalan tambahan: hanya bentuk disemak di sini (padanan dengan soalan studio dalam validateJawapan)
+  let jawapan = {};
+  if (r.jawapan !== undefined && r.jawapan !== null) {
+    if (typeof r.jawapan !== 'object' || Array.isArray(r.jawapan) || Object.keys(r.jawapan).length > MAX_SOALAN) errors.jawapan = 'Jawapan tidak sah.';
+    else jawapan = r.jawapan;
+  }
+
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { nama, telefon, emel, tarikh, slot_ids: slotIds, addon_ids: addonIds, dewasa, kanak, catatan } };
+  return { ok: true, value: { nama, telefon, emel, tarikh, slot_ids: slotIds, addon_ids: addonIds, dewasa, kanak, catatan, jawapan } };
 }
 
 // ---- semak status (Ref + telefon) ----
@@ -200,6 +206,83 @@ export function validateStatusQuery(raw) {
   const telefon = normalizePhone(raw?.telefon);
   if (!isValidRef(ref) || !isValidPhone(telefon)) return { ok: false };
   return { ok: true, ref, telefon };
+}
+
+// ---- lupa Ref ID: telefon + tarikh tempahan ----
+export function validateCariQuery(raw) {
+  const telefon = normalizePhone(raw?.telefon);
+  const tarikh = typeof raw?.tarikh === 'string' ? raw.tarikh.trim() : '';
+  if (!isValidPhone(telefon) || !isValidDate(tarikh)) return { ok: false };
+  return { ok: true, telefon, tarikh };
+}
+
+// ---- soalan tambahan studio (cth alamat penghantaran) ----
+// Disimpan sebagai JSON dalam Tetapan.soalan_tambahan: [{ id, label, jenis: pendek|panjang, wajib, addon_ids: [] }]
+// addon_ids kosong = sentiasa ditanya; jika diisi = hanya bila salah satu add-on itu dipilih.
+export const MAX_SOALAN = 5;
+export const SOALAN_JENIS = { pendek: 200, panjang: 500 };
+const SOALAN_ID_RE = /^Q[0-9]{1,2}$/;
+
+export function validateSoalanList(list) {
+  if (!Array.isArray(list)) return { ok: false, value: [], errors: ['Senarai soalan tidak sah.'] };
+  const errors = [];
+  const rows = list.filter((x) => x && cleanText(x.label));
+  if (rows.length > MAX_SOALAN) errors.push(`Maksimum ${MAX_SOALAN} soalan.`);
+  const used = new Set(rows.map((x) => x.id).filter((id) => typeof id === 'string' && SOALAN_ID_RE.test(id)));
+  let n = 0;
+  const nextId = () => {
+    do n++; while (used.has('Q' + n));
+    used.add('Q' + n);
+    return 'Q' + n;
+  };
+  const seen = new Set();
+  const value = rows.slice(0, MAX_SOALAN).map((x, i) => {
+    const label = cleanText(x.label);
+    if (label.length > 60) errors.push(`Soalan ${i + 1}: maksimum 60 aksara.`);
+    const jenis = x.jenis === 'panjang' ? 'panjang' : 'pendek';
+    let id = typeof x.id === 'string' && SOALAN_ID_RE.test(x.id) && !seen.has(x.id) ? x.id : null;
+    if (!id) id = nextId();
+    seen.add(id);
+    const addon_ids = Array.isArray(x.addon_ids) ? x.addon_ids.filter((a) => typeof a === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(a)).slice(0, 20) : [];
+    return { id, label, jenis, wajib: x.wajib === true, addon_ids };
+  });
+  return { ok: errors.length === 0, value, errors };
+}
+
+// Baca soalan dari Sheet (studio mungkin menyunting terus): tidak pernah membuang ralat, buang yang rosak.
+export function parseSoalan(raw) {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = raw.trim() ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+  return validateSoalanList(Array.isArray(list) ? list : []).value.filter((q) => q.label && q.label.length <= 60);
+}
+
+// Soalan yang berkenaan dengan add-on yang dipilih
+export const soalanBerkenaan = (soalan, addonIds = []) =>
+  soalan.filter((q) => !q.addon_ids.length || q.addon_ids.some((a) => addonIds.includes(a)));
+
+// Pulangkan { ok, errors: { jawapan_Q1 }, value: [{ id, label, jawapan }], teks: "Label: jawapan\n..." }
+export function validateJawapan(soalan, jawapan, addonIds = []) {
+  const errors = {};
+  const value = [];
+  const src = jawapan && typeof jawapan === 'object' ? jawapan : {};
+  for (const q of soalanBerkenaan(soalan, addonIds)) {
+    const v = cleanText(typeof src[q.id] === 'string' ? src[q.id] : '', { multiline: q.jenis === 'panjang' });
+    const max = SOALAN_JENIS[q.jenis] || 200;
+    if (!v) {
+      if (q.wajib) errors['jawapan_' + q.id] = 'Sila isi maklumat ini.';
+      continue;
+    }
+    if (v.length > max) errors['jawapan_' + q.id] = `Maksimum ${max} aksara.`;
+    else value.push({ id: q.id, label: q.label, jawapan: v });
+  }
+  if (Object.keys(errors).length) return { ok: false, errors, value: [], teks: '' };
+  return { ok: true, errors, value, teks: value.map((x) => `${x.label}: ${x.jawapan}`).join('\n') };
 }
 
 // ---- review awam ----
@@ -226,10 +309,11 @@ export function validateTetapan(input, { partial = false } = {}) {
   const value = {};
   const src = input && typeof input === 'object' ? input : {};
 
-  for (const k of Object.keys(src)) if (!TETAPAN_KEYS.includes(k)) errors[k] = 'Tetapan tidak dikenali.';
+  for (const k of Object.keys(src)) if (!TETAPAN_KEYS.includes(k) || TETAPAN_SPEC[k].internal) errors[k] = 'Tetapan tidak dikenali.';
 
   for (const key of TETAPAN_KEYS) {
     const spec = TETAPAN_SPEC[key];
+    if (spec.internal) continue;
     const has = src[key] !== undefined && src[key] !== null && !(typeof src[key] === 'string' && src[key].trim() === '' && spec.required);
     if (!has) {
       if (spec.required && !partial) errors[key] = 'Wajib diisi.';
@@ -294,6 +378,25 @@ export function validateTetapan(input, { partial = false } = {}) {
         if (n === null || n < (spec.min ?? 0) || (spec.max !== undefined && n > spec.max)) {
           errors[key] = spec.max !== undefined ? `Mesti nombor bulat ${spec.min} hingga ${spec.max}.` : `Mesti nombor bulat ${spec.min ?? 0} atau lebih.`;
         } else value[key] = n;
+        break;
+      }
+      case 'json': {
+        // Satu-satunya kunci json sekarang ialah soalan_tambahan
+        let list = v;
+        if (typeof v === 'string') {
+          try {
+            list = v.trim() ? JSON.parse(v) : [];
+          } catch {
+            list = null;
+          }
+        }
+        const r = validateSoalanList(list);
+        if (!r.ok) errors[key] = r.errors.join(' ');
+        else {
+          const json = JSON.stringify(r.value);
+          if (spec.max && json.length > spec.max) errors[key] = 'Terlalu panjang.';
+          else value[key] = json;
+        }
         break;
       }
       case 'bool': {

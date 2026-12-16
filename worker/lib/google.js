@@ -7,7 +7,10 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const GMAIL_SEND = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 
 export class GoogleError extends Error {
   constructor(status, reason, message) {
@@ -212,4 +215,65 @@ export function valuesClear(fetchFn, accessToken, id, range) {
 export function lastRowOf(updatedRange) {
   const m = /!(?:[A-Z]+)?(\d+)(?::[A-Z]+(\d+))?$/.exec(String(updatedRange || ''));
   return m ? Number(m[2] || m[1]) : 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Drive: folder dan fail (Fasa 9). Skop drive.file: aplikasi hanya nampak fail yang ia cipta sendiri,
+// dan semua fail dicipta dalam Drive PEMILIK STUDIO (bukan Drive platform).
+// ---------------------------------------------------------------------------------------------
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+export function driveCreateFolder(fetchFn, accessToken, name) {
+  return gapi(fetchFn, accessToken, DRIVE + '?fields=id,name', {
+    method: 'POST',
+    body: JSON.stringify({ name, mimeType: FOLDER_MIME })
+  });
+}
+
+export function driveFileMeta(fetchFn, accessToken, id) {
+  const u = `${DRIVE}/${encodeURIComponent(id)}?fields=id,name,mimeType,trashed,parents,size`;
+  return gapi(fetchFn, accessToken, u, { method: 'GET' });
+}
+
+// Muat naik fail kecil (multipart). bytes: Uint8Array. Pulangkan { id, name, webViewLink }
+export async function driveUpload(fetchFn, accessToken, { name, mimeType, parents, bytes }) {
+  const boundary = 'annur' + Math.random().toString(36).slice(2);
+  const meta = JSON.stringify({ name, mimeType, parents: parents || [] });
+  const te = new TextEncoder();
+  const head = te.encode(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${mimeType}\r\n\r\n`);
+  const tail = te.encode(`\r\n--${boundary}--\r\n`);
+  const body = new Uint8Array(head.length + bytes.length + tail.length);
+  body.set(head, 0);
+  body.set(bytes, head.length);
+  body.set(tail, head.length + bytes.length);
+  const res = await fetchFn(`${DRIVE_UPLOAD}?uploadType=multipart&fields=id,name,webViewLink`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + accessToken, 'content-type': `multipart/related; boundary=${boundary}` },
+    body,
+    signal: timeoutSignal(20000)
+  });
+  if (!res.ok) throw await readGoogleError(res);
+  return res.json();
+}
+
+// Muat turun kandungan fail (alt=media). Pulangkan Uint8Array
+export async function driveDownload(fetchFn, accessToken, id) {
+  const res = await fetchFn(`${DRIVE}/${encodeURIComponent(id)}?alt=media`, {
+    method: 'GET',
+    headers: { authorization: 'Bearer ' + accessToken },
+    signal: timeoutSignal(12000)
+  });
+  if (!res.ok) throw await readGoogleError(res);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export function driveFileUrl(id) {
+  return 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gmail: hantar emel dari akaun Gmail pemilik studio (skop gmail.send sahaja: tidak boleh membaca emel)
+// ---------------------------------------------------------------------------------------------
+export function gmailSend(fetchFn, accessToken, raw) {
+  return gapi(fetchFn, accessToken, GMAIL_SEND, { method: 'POST', body: JSON.stringify({ raw }) });
 }

@@ -88,11 +88,14 @@ export const XHR = { 'x-requested-with': 'XMLHttpRequest', origin: ORIGIN };
 // Panggil Worker dan pulangkan { status, j }
 export async function call(env, g, path, { method = 'GET', body, token, headers = {}, now = NOW } = {}) {
   env.__now = now;
+  const pending = [];
   const r = await handle(req(path, { method, body, token, headers: { ...(method !== 'GET' ? XHR : {}), ...headers } }), env, {
     fetch: g.fetch,
-    now: () => now
+    now: () => now,
+    waitUntil: (p) => pending.push(p)
   });
   const text = await r.text();
+  await Promise.allSettled(pending); // emel (waitUntil) selesai sebelum ujian menyemak
   let j = null;
   try {
     j = JSON.parse(text);

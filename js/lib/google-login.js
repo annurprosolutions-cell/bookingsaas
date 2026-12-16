@@ -12,7 +12,7 @@ function randomState() {
 }
 
 // Pulangkan Promise<code>. Ralat: { kod, mesej }
-export function requestCode({ clientId, scope, loginHint }) {
+export function requestCode({ clientId, scope, loginHint, prompt }) {
   return new Promise((resolve, reject) => {
     if (!gisReady()) {
       reject({ kod: 'belum-siap', mesej: 'Skrip Google belum siap dimuat. Tunggu sebentar dan tekan sekali lagi.' });
@@ -43,6 +43,8 @@ export function requestCode({ clientId, scope, loginHint }) {
       }
     };
     if (loginHint) cfg.login_hint = loginHint;
+    if (prompt) cfg.prompt = prompt;
+    cfg.include_granted_scopes = true;
     google.accounts.oauth2.initCodeClient(cfg).requestCode();
   });
 }

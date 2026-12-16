@@ -13,6 +13,31 @@ const dayName = (d) => HARI[new Date(d + 'T00:00:00Z').getUTCDay()];
 const waLink = (tel) => `https://wa.me/${String(tel || '').replace(/[^0-9]/g, '')}`;
 const pax = (b) => `${b.dewasa || 0} dewasa${b.kanak ? `, ${b.kanak} kanak-kanak` : ''}`;
 
+const adaResit = (b) => b.status === 'PENDING' && !!(b.resit_pada || /^https:\/\//.test(String(b.resit_url || '')));
+const padan = (b, f) => !f || (f === 'SEMAK' ? adaResit(b) : b.status === f);
+
+function pautanResit(b) {
+  if (!/^https:\/\//.test(String(b.resit_url || ''))) return null;
+  return h('a', { class: 'btn ghost small', href: b.resit_url, target: '_blank', rel: 'noopener noreferrer' }, icon('image'), 'Lihat resit' + (b.resit_bil > 1 ? ` (${b.resit_bil})` : ''));
+}
+
+// Sahkan deposit selepas pemilik menyemak duit sudah masuk akaun (resit boleh dipalsukan)
+function butangSahkan(ctx, b, after) {
+  if (!adaResit(b)) return null;
+  const btn = h('button', { class: 'btn small', type: 'button', disabled: ctx.ro }, icon('check'), 'Sahkan deposit');
+  btn.addEventListener('click', async () => {
+    if (!confirm(`Sahkan deposit ${b.ref}?\n\nPastikan duit sudah masuk akaun bank anda. Resit boleh dipalsukan.`)) return;
+    setBusy(btn, true, 'Menyimpan...');
+    const r = await api('/api/admin/bookings/' + b.ref, { method: 'PATCH', body: { status: 'DEPOSIT' } });
+    setBusy(btn, false);
+    if (!r.ok) return ctx.handleApiError(r);
+    b.status = 'DEPOSIT';
+    toast(`Deposit ${b.ref} disahkan` + (r.data.emel ? '. Emel dihantar kepada pelanggan.' : ''));
+    if (after) after();
+  });
+  return btn;
+}
+
 let tarikh = null;
 let filter = '';
 
@@ -72,18 +97,19 @@ export function viewTempahan(el, ctx) {
   let data = null;
 
   const renderChips = () =>
-    clear(chips, ['', ...STATUS].map((s) => h('button', {
+    clear(chips, ['', 'SEMAK', ...STATUS].map((s) => h('button', {
       type: 'button', 'aria-pressed': String(filter === s),
       onclick: () => {
         filter = s;
         renderChips();
         renderList();
       }
-    }, s ? STATUS_LABEL[s] : 'Semua')));
+    }, s === 'SEMAK' ? `Perlu semak (${data ? data.tempahan.filter(adaResit).length : 0})` : s ? STATUS_LABEL[s] : 'Semua')));
 
   const renderList = () => {
     if (!data) return;
-    const rows = data.tempahan.filter((b) => !filter || b.status === filter);
+    renderChips();
+    const rows = data.tempahan.filter((b) => padan(b, filter));
     const r = data.ringkasan;
     clear(summary, h('span', {}, h('b', {}, String(r.bil)), ' tempahan'), '·', h('span', {}, h('b', {}, String(r.pax)), ' pax'), '·', h('span', {}, h('b', {}, formatRM(r.jumlah))), h('span', { class: 'mini' }, '(tidak termasuk Cancel)'));
     if (!rows.length) {
@@ -98,8 +124,10 @@ export function viewTempahan(el, ctx) {
         h('a', { href: waLink(b.telefon), target: '_blank', rel: 'noopener' }, 'WhatsApp')),
       h('div', { class: 'meta' }, pax(b), b.addon ? ' · ' + b.addon : '', ' · ', h('b', {}, formatRM(b.jumlah))),
       b.catatan ? h('div', { class: 'meta' }, 'Catatan: ', b.catatan) : null,
+      b.maklumat_tambahan ? h('div', { class: 'meta maklumat-tambahan' }, b.maklumat_tambahan) : null,
+      adaResit(b) ? h('div', { class: 'meta' }, h('b', {}, 'Resit dimuat naik: semak akaun bank sebelum sahkan.')) : null,
       h('div', { class: 'meta mini' }, b.ref),
-      h('div', { class: 'acts' }, statusSelect(ctx, b, () => load(true)),
+      h('div', { class: 'acts' }, statusSelect(ctx, b, () => load(true)), butangSahkan(ctx, b, () => load(true)), pautanResit(b),
         h('button', { class: 'btn secondary small', type: 'button', disabled: ctx.ro, onclick: () => editModal(ctx, b, data.slots, () => load(true)) }, icon('pencil-simple'), 'Edit')))));
   };
 
@@ -136,7 +164,7 @@ export function viewTempahan(el, ctx) {
 // ---------------------------------------------------------------------------------------------
 export function viewSenarai(el, ctx) {
   const q = h('input', { type: 'text', placeholder: 'Cari nama, telefon atau Ref', 'aria-label': 'Carian', autocomplete: 'off' });
-  const st = h('select', { 'aria-label': 'Status' }, h('option', { value: '' }, 'Semua status'), STATUS.map((s) => h('option', { value: s }, STATUS_LABEL[s])));
+  const st = h('select', { 'aria-label': 'Status' }, h('option', { value: '' }, 'Semua status'), h('option', { value: 'SEMAK' }, 'Perlu semak (ada resit)'), STATUS.map((s) => h('option', { value: s }, STATUS_LABEL[s])));
   const out = h('div', {});
   const info = h('div', { class: 'summary' });
   const csvBtn = h('button', { class: 'btn secondary', type: 'button' }, icon('download-simple'), 'Muat turun CSV');
@@ -167,7 +195,7 @@ export function viewSenarai(el, ctx) {
     clear(out, h('div', { class: 'skeleton' }));
     const p = new URLSearchParams();
     if (q.value.trim()) p.set('q', q.value.trim());
-    if (st.value) p.set('status', st.value);
+    if (st.value) p.set('status', st.value === 'SEMAK' ? 'PENDING' : st.value);
     const r = await api('/api/admin/bookings?' + p.toString());
     if (!r.ok) {
       clear(out);
@@ -175,14 +203,14 @@ export function viewSenarai(el, ctx) {
       return;
     }
     slots = r.data.slots;
-    const rows = r.data.tempahan;
+    const rows = r.data.tempahan.filter((b) => padan(b, st.value));
     clear(info, h('span', {}, h('b', {}, String(rows.length)), ' rekod'));
     if (!rows.length) {
       clear(out, h('div', { class: 'card flat center muted' }, 'Tiada tempahan.'));
       return;
     }
     clear(out, h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, ['Ref', 'Tarikh', 'Nama', 'Pax', 'Telefon', 'Slot', 'Harga', 'Status', 'Tindakan'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', {}, h('tr', {}, ['Ref', 'Tarikh', 'Nama', 'Pax', 'Telefon', 'Slot', 'Harga', 'Status', 'Resit', 'Tindakan'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, rows.map((b) => h('tr', {},
         h('td', {}, b.ref),
         h('td', {}, ctx.fmtDate(b.tarikh)),
@@ -192,6 +220,7 @@ export function viewSenarai(el, ctx) {
         h('td', {}, b.slot_label),
         h('td', { class: 'num' }, formatRM(b.jumlah)),
         h('td', {}, statusSelect(ctx, b, load)),
+        h('td', {}, pautanResit(b), butangSahkan(ctx, b, load)),
         h('td', {}, h('button', { class: 'btn ghost small', type: 'button', disabled: ctx.ro, onclick: () => editModal(ctx, b, slots, load) }, icon('pencil-simple'), 'Edit'))))))));
   }
   q.addEventListener('input', () => {

@@ -9,7 +9,7 @@ import { clearPublicCache } from '../worker/public.js';
 const T = HEADERS.Tempahan;
 const col = (n) => T.indexOf(n);
 const MIN = 60000;
-const baik = { nama: 'Aisyah', telefon: '012-345 6789', emel: '', tarikh: '2026-12-05', slot_ids: ['S01'], addon_ids: [], dewasa: 2, kanak: 0, pdpa: true };
+const baik = { nama: 'Aisyah', telefon: '012-345 6789', emel: 'aisyah@contoh.my', tarikh: '2026-12-05', slot_ids: ['S01'], addon_ids: [], dewasa: 2, kanak: 0, pdpa: true };
 
 const book = (s, patch = {}, ip = '1.1.1.1') =>
   call(s.env, s.g, '/api/public/wakanda/book', { method: 'POST', body: { ...baik, turnstile: turnstileToken(), ...patch }, headers: { 'cf-connecting-ip': ip } });

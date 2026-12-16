@@ -17,10 +17,10 @@ test('tab dan header mengikut BSD seksyen 4 (kontrak dengan kod)', () => {
   assert.deepEqual(HEADERS.TarikhTutup, ['tarikh', 'sebab']);
   assert.deepEqual(HEADERS.Review, ['id', 'dicipta_pada', 'tarikh', 'nama', 'bintang', 'komen', 'status']);
   assert.deepEqual(HEADERS.Log, ['masa', 'pelaku', 'tindakan', 'sasaran', 'butiran']);
-  assert.equal(HEADERS.Tempahan.length, 20);
+  assert.equal(HEADERS.Tempahan.length, 24);
   assert.equal(HEADERS.Tempahan[0], 'ref');
   assert.equal(HEADERS.Tempahan[19], 'dikemas_kini_oleh');
-  assert.equal(HEADERS.Tempahan.join(','), 'ref,dicipta_pada,nama,telefon,emel,tarikh,slot_ids,slot_label,bil_slot,dewasa,kanak,addon,harga_slot,harga_addon,jumlah,status,catatan,persetujuan_pdpa,dikemas_kini_pada,dikemas_kini_oleh');
+  assert.equal(HEADERS.Tempahan.join(','), 'ref,dicipta_pada,nama,telefon,emel,tarikh,slot_ids,slot_label,bil_slot,dewasa,kanak,addon,harga_slot,harga_addon,jumlah,status,catatan,persetujuan_pdpa,dikemas_kini_pada,dikemas_kini_oleh,maklumat_tambahan,resit_url,resit_pada,resit_bil');
   for (const t of TABS) assert.ok(HEADERS[t], t);
 });
 
@@ -40,10 +40,10 @@ test('templat Raya: 26 slot ikut Wakanda (BSD 6.3)', () => {
   assert.deepEqual(seedSlots('kosong'), []);
 });
 
-test('seed add-on contoh: Frame RM30 tidak aktif; Info ada skema=1', () => {
+test('seed add-on contoh: Frame RM30 tidak aktif; Info ada skema=2', () => {
   assert.deepEqual(seedAddon(), [{ addon_id: 'A01', nama: 'Frame', harga: 30, aktif: false, susunan: 1 }]);
   const info = infoRows('2027-01-01T00:00:00+08:00');
-  assert.deepEqual(info[0], ['skema', '1']);
+  assert.deepEqual(info[0], ['skema', '2']);
   assert.equal(info.find((r) => r[0] === 'platform')[1], 'Annur Booking');
   assert.equal(sheetTitle('Wakanda Studio'), 'Annur Booking - Wakanda Studio (JANGAN PADAM)');
 });
@@ -73,12 +73,13 @@ const tempahan = {
   ref: 'AB-ABC234', dicipta_pada: '2027-03-01T10:00:00+08:00', nama: '=cmd|calc', telefon: '60123456789', emel: '',
   tarikh: '2027-03-05', slot_ids: 'S01, S02', slot_label: '09:00 AM, 09:20 AM', bil_slot: 2, dewasa: 2, kanak: 1,
   addon: 'Frame (+RM30)', harga_slot: 160, harga_addon: 30, jumlah: 190, status: 'PENDING', catatan: '@catat',
-  persetujuan_pdpa: 'TRUE 2027-03-01T10:00:00+08:00', dikemas_kini_pada: '2027-03-01T10:00:00+08:00', dikemas_kini_oleh: 'pelanggan'
+  persetujuan_pdpa: 'TRUE 2027-03-01T10:00:00+08:00', dikemas_kini_pada: '2027-03-01T10:00:00+08:00', dikemas_kini_oleh: 'pelanggan',
+  maklumat_tambahan: 'Alamat: Lot 1', resit_url: '', resit_pada: '', resit_bil: 0
 };
 
 test('baris Tempahan: dalam susunan header, formula diescape, nombor kekal nombor', () => {
   const row = objectToRow('Tempahan', tempahan);
-  assert.equal(row.length, 20);
+  assert.equal(row.length, 24);
   assert.equal(row[0], 'AB-ABC234');
   assert.equal(row[2], "'=cmd|calc");
   assert.equal(row[8], 2);
@@ -205,7 +206,7 @@ test('tetapan pergi-balik melalui baris Sheet', () => {
   assert.equal(rows.find((r) => r[0] === 'nama_studio')[1], "'=Studio");
   assert.equal(rows.find((r) => r[0] === 'tempahan_aktif')[1], 'FALSE');
   assert.deepEqual(tetapanFromRows(rows), asal);
-  assert.equal(TETAPAN_KEYS.length, 24);
+  assert.equal(TETAPAN_KEYS.length, 32);
 });
 
 test('config awam: arahan_deposit tidak terdedah sebelum tempahan dibuat', () => {

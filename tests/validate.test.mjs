@@ -7,7 +7,7 @@ import {
 } from '../js/core/validate.js';
 
 const ctx = { today: '2027-03-01', maksDewasa: 4, closed: { '2027-03-10': 'Cuti umum' } };
-const baik = { nama: 'Aisyah', telefon: '012-345 6789', tarikh: '2027-03-05', slot_ids: ['S01'], dewasa: 2, kanak: 1, pdpa: true };
+const baik = { nama: 'Aisyah', telefon: '012-345 6789', emel: 'aisyah@contoh.my', tarikh: '2027-03-05', slot_ids: ['S01'], dewasa: 2, kanak: 1, pdpa: true };
 
 test('normalizePhone: 01x -> 601x, buang simbol dan +', () => {
   assert.equal(normalizePhone('012-345 6789'), '60123456789');

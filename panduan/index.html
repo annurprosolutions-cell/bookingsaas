@@ -52,6 +52,8 @@
       <li><b>Harian:</b> pilih tarikh dengan anak panah. Ringkasan di atas tunjuk bilangan tempahan, pax dan jumlah RM.</li>
       <li><b>Tukar status</b> guna dropdown: Pending (baru), Deposit (deposit diterima), Selesai, Cancel.</li>
       <li><b>Cancel</b> terus membuka semula slot untuk pelanggan lain. Rekod asal kekal.</li>
+      <li><b>Perlu semak</b>: tempahan yang pelanggan sudah muat naik resit. Tekan <b>Lihat resit</b> (dibuka dari Google Drive anda), <b>semak duit betul-betul masuk akaun bank</b>, kemudian tekan <b>Sahkan deposit</b>. Resit boleh dipalsukan, jadi jangan sahkan berdasarkan gambar sahaja.</li>
+      <li><b>Maklumat tambahan</b> (contoh alamat pos) dipaparkan dalam kad tempahan.</li>
       <li><b>Edit</b>: tukar nama, telefon, tarikh atau slot. Harga slot dikira semula. Slot yang penuh tidak boleh dipilih.</li>
       <li><b>Senarai penuh</b>: cari ikut nama, telefon atau Ref. Tekan <b>Muat turun CSV</b> untuk buka dalam Excel.</li>
       <li>Tekan nombor telefon untuk call, atau <b>WhatsApp</b> untuk mesej pelanggan.</li>
@@ -64,11 +66,17 @@
       <li><b>Profil</b>: nama, tajuk, ticker (teks bergerak), WhatsApp, alamat, Google Maps, waktu operasi, terma studio.</li>
       <li><b>Jenama</b>: warna dan logo. Sistem beri amaran jika warna terlalu terang untuk dibaca.</li>
       <li><b>Banner</b>: pautan gambar. Untuk Google Drive, set fail kepada "Sesiapa yang ada pautan".</li>
-      <li><b>Harga dan add-on</b>: harga hari biasa, hari special, deposit, arahan bayaran deposit, pautan bayaran.</li>
+      <li><b>Gambar header</b>: pautan gambar landskap untuk bahagian atas halaman studio.</li>
+      <li><b>Harga dan add-on</b>: harga hari biasa, hari special dan add-on.</li>
+      <li><b>Bayaran dan deposit</b>: jumlah deposit, nama bank, nombor akaun, nama pemegang, gambar QR (DuitNow/e-wallet) dan arahan. Hidupkan <b>Deposit wajib dengan resit</b> jika pelanggan mesti muat naik resit; tempahan tanpa resit dibatalkan automatik selepas tempoh bayar (lalai 1 jam) dan slot dibuka semula. Resit dan QR disimpan dalam Google Drive anda.</li>
+      <li><b>Soalan tambahan</b>: sehingga 5 soalan (contoh "Alamat penghantaran"). Boleh tetapkan soalan hanya ditanya bila pelanggan pilih add-on tertentu.</li>
       <li><b>Slot</b>: tambah, susun, nyahaktif, kapasiti. Slot yang sudah ada tempahan tidak boleh dibuang, hanya dinyahaktifkan.</li>
       <li><b>Hari special</b> (harga special, warna kuning di kalendar) dan <b>Tarikh tutup</b> (kelabu, tidak boleh ditempah).</li>
     </ul>
     <p>Tekan <b>Simpan</b> pada setiap bahagian. Perubahan terus nampak di halaman pelanggan.</p>
+
+    <h3>Emel automatik</h3>
+    <p>Di tab <b>Akaun</b>, tekan <b>Hidupkan emel automatik</b>. Google akan minta kebenaran "Hantar emel bagi pihak anda": pastikan kotak itu ditanda. Selepas itu pelanggan menerima emel pengesahan tempahan dan deposit dari Gmail anda sendiri, dan anda menerima notifikasi tempahan baharu dan resit. Annur Booking tidak boleh membaca inbox anda.</p>
 
     <h2 id="review">5. Review pelanggan</h2>
     <p>Pelanggan tulis review di halaman studio. Review <b>tidak dipaparkan</b> sehingga anda tekan <b>Lulus</b> di tab Review. Anda juga boleh Tolak atau Padam.</p>

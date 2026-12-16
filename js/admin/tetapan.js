@@ -3,7 +3,8 @@
 import { h, clear, icon, setBusy, toast } from '../lib/dom.js';
 import { api } from '../lib/api.js';
 import { PRESETS } from '../lib/theme.js';
-import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS } from '../core/validate.js';
+import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS, MAX_SOALAN, parseSoalan } from '../core/validate.js';
+import { mampatGambar } from '../lib/gambar.js';
 
 let S = null; // data tetapan semasa
 
@@ -83,6 +84,89 @@ async function put(ctx, bahagian, data) {
   return { err: ctx.notice('urgent', [r.data.mesej || 'Gagal, cuba lagi.', detail].filter(Boolean).join(' ')) };
 }
 
+function toggle(obj, key, label, ro) {
+  const cb = h('input', { type: 'checkbox', checked: !!obj[key], disabled: ro });
+  cb.addEventListener('change', () => {
+    obj[key] = cb.checked;
+  });
+  return h('label', { class: 'toggle' }, cb, label);
+}
+
+// Muat naik / buang gambar QR pembayaran (disimpan dalam Drive pemilik studio)
+function qrEditor(ctx, t, ro) {
+  const wrap = h('div', { class: 'field' });
+  const slug = ctx.me.studio.slug;
+  const render = (msg) => {
+    const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/*', class: 'sr-only', id: 'qr-fail', disabled: ro });
+    const label = h('label', { class: 'btn secondary small' + (ro ? ' disabled' : ''), for: 'qr-fail' }, icon('image'), t.qr_fail ? 'Tukar gambar QR' : 'Muat naik gambar QR');
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      label.classList.add('disabled');
+      const g = await mampatGambar(file, { maks: 1000, hadBait: 1200 * 1024, png: file.type === 'image/png' });
+      if (!g.ok) return render(ctx.notice('warning', g.mesej));
+      const r = await api('/api/admin/qr', { method: 'POST', body: { gambar: g.dataUrl } });
+      if (!r.ok) {
+        if (r.status === 401 || r.data.kod === 'google-putus') ctx.handleApiError(r);
+        return render(ctx.notice('urgent', r.data.mesej || 'Gagal memuat naik QR.'));
+      }
+      t.qr_fail = 'ada';
+      toast('Gambar QR disimpan');
+      render();
+    });
+    const buang = h('button', { class: 'btn ghost small', type: 'button', disabled: ro }, icon('trash'), 'Buang QR');
+    buang.addEventListener('click', async () => {
+      if (!confirm('Buang gambar QR dari halaman pelanggan?')) return;
+      setBusy(buang, true, 'Membuang...');
+      const r = await api('/api/admin/qr', { method: 'POST', body: { padam: true } });
+      if (!r.ok) return render(ctx.notice('urgent', r.data.mesej || 'Gagal.'));
+      t.qr_fail = '';
+      toast('Gambar QR dibuang');
+      render();
+    });
+    clear(wrap,
+      h('span', { class: 'label' }, 'Gambar QR pembayaran (DuitNow / e-wallet)', h('span', { class: 'muted' }, ' (pilihan)')),
+      t.qr_fail ? h('img', { class: 'qr-pratonton', src: `/api/public/${encodeURIComponent(slug)}/qr?v=${Date.now()}`, alt: 'Gambar QR semasa' }) : null,
+      h('div', { class: 'row-btn' }, input, label, t.qr_fail ? buang : null),
+      h('div', { class: 'hint' }, 'Disimpan dalam Google Drive anda (folder "Annur Booking"). Dipaparkan kepada pelanggan selepas mereka menempah.'),
+      msg || null);
+  };
+  render();
+  return wrap;
+}
+
+// Penyunting soalan tambahan (cth alamat pos bila pilih add-on frame)
+function soalanEditor(list, addons, ro) {
+  const wrap = h('div', {});
+  const render = () => {
+    clear(wrap, list.map((q, i) => {
+      const label = h('input', { type: 'text', maxlength: 60, placeholder: 'cth Alamat penghantaran', value: q.label, disabled: ro, 'aria-label': `Soalan ${i + 1}` });
+      label.addEventListener('input', () => { q.label = label.value; });
+      const jenis = h('select', { disabled: ro, 'aria-label': `Jenis jawapan soalan ${i + 1}` },
+        h('option', { value: 'pendek' }, 'Jawapan pendek'), h('option', { value: 'panjang' }, 'Jawapan panjang (cth alamat)'));
+      jenis.value = q.jenis;
+      jenis.addEventListener('change', () => { q.jenis = jenis.value; });
+      const wajib = h('input', { type: 'checkbox', checked: q.wajib, disabled: ro });
+      wajib.addEventListener('change', () => { q.wajib = wajib.checked; });
+      const addonBox = addons.length ? h('div', { class: 'soalan-addon' },
+        h('span', { class: 'caption' }, 'Tanya hanya jika pelanggan pilih (kosong = tanya semua):'),
+        addons.map((a) => {
+          const cb = h('input', { type: 'checkbox', checked: q.addon_ids.includes(a.addon_id), disabled: ro });
+          cb.addEventListener('change', () => {
+            q.addon_ids = cb.checked ? [...q.addon_ids, a.addon_id] : q.addon_ids.filter((x) => x !== a.addon_id);
+          });
+          return h('label', { class: 'toggle mini' }, cb, a.nama || a.addon_id);
+        })) : null;
+      return h('div', { class: 'rowedit stack' }, label, h('div', { class: 'row-btn' }, jenis, h('label', { class: 'toggle mini' }, wajib, 'Wajib diisi')), addonBox,
+        h('div', { class: 'tools' }, h('span', { class: 'grow' }),
+          h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Buang soalan', disabled: ro, onclick: () => { list.splice(i, 1); render(); } }, icon('trash'))));
+    }),
+    !ro && list.length < MAX_SOALAN ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => { list.push({ label: '', jenis: 'pendek', wajib: false, addon_ids: [] }); render(); } }, icon('plus'), 'Tambah soalan') : null);
+  };
+  render();
+  return wrap;
+}
+
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? '']));
 
 export async function viewTetapan(el, ctx) {
@@ -131,6 +215,7 @@ export async function viewTetapan(el, ctx) {
   const slots = S.slots.map((s) => ({ slot_id: s.slot_id, label: s.label, kumpulan: s.kumpulan, kapasiti: s.kapasiti, aktif: s.aktif }));
   const special = S.hari_special.map((x) => ({ tarikh: x.tarikh, label: x.label }));
   const tutup = S.tarikh_tutup.map((x) => ({ tarikh: x.tarikh, sebab: x.sebab }));
+  const soalan = parseSoalan(t.soalan_tambahan);
 
   const aktif = h('input', { type: 'checkbox', checked: !!t.tempahan_aktif, disabled: ro });
   aktif.addEventListener('change', async () => {
@@ -163,8 +248,9 @@ export async function viewTetapan(el, ctx) {
       field(t, 'tajuk_hero', 'Tajuk utama halaman', { max: 80, ro, optional: true, hint: 'Kosongkan untuk guna nama studio.' }),
       field(t, 'subtajuk_hero', 'Ayat pendek di bawah tajuk', { max: 140, ro, optional: true }),
       field(t, 'logo_url', 'Pautan logo', { type: 'url', ro, optional: true, hint: 'Pautan imej https. Pautan Google Drive (dikongsi "Sesiapa yang mempunyai pautan") ditukar secara automatik.' }),
+      field(t, 'gambar_header', 'Pautan gambar header (banner atas)', { type: 'url', ro, optional: true, hint: 'Gambar landskap, cth 1600 x 600 piksel. Teks tajuk dipaparkan di atas gambar dengan lapisan gelap.' }),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Warna utama'), swatches, contrastBox)
-    ], tSave(['nama_studio', 'tajuk_hero', 'subtajuk_hero', 'logo_url', 'warna_utama']), { open: true }),
+    ], tSave(['nama_studio', 'tajuk_hero', 'subtajuk_hero', 'logo_url', 'gambar_header', 'warna_utama']), { open: true }),
     section('Banner dan ticker', ro, [
       field(t, 'ticker', 'Teks bergerak (ticker)', { max: 200, ro, optional: true }),
       h('span', { class: 'label' }, `Banner (maksimum ${MAX_BANNERS} aktif)`),
@@ -204,15 +290,28 @@ export async function viewTetapan(el, ctx) {
     section('Tarikh tutup', ro, [
       listEditor(tutup, { cols: [{ key: 'tarikh', type: 'date', label: 'Tarikh' }, { key: 'sebab', placeholder: 'Sebab (dipaparkan kepada pelanggan)', label: 'Sebab', max: 100 }], blank: () => ({ tarikh: '', sebab: '' }), max: 120, ro, label: 'Tambah tarikh', reorder: false })
     ], listSave('tarikh_tutup', tutup), { hint: 'Pelanggan tidak boleh memilih tarikh ini.' }),
-    section('Deposit dan terma', ro, [
-      field(t, 'deposit', 'Deposit', { money: true, inputmode: 'decimal', ro, hint: 'Dipaparkan sahaja. Sistem tidak mengutip bayaran.' }),
-      field(t, 'arahan_deposit', 'Arahan bayaran deposit', { multiline: true, max: 500, ro, optional: true, hint: 'Contoh: nombor akaun atau DuitNow. Dipaparkan selepas pelanggan menempah sahaja.' }),
-      field(t, 'link_bayaran', 'Pautan bayaran', { type: 'url', ro, optional: true }),
+    section('Bayaran dan deposit', ro, [
+      field(t, 'deposit', 'Jumlah deposit', { money: true, inputmode: 'decimal', ro, hint: 'Sistem tidak mengutip bayaran. Pelanggan bayar terus ke akaun anda.' }),
+      toggle(t, 'deposit_wajib', 'Deposit wajib dengan resit', ro),
+      h('p', { class: 'caption' }, 'Bila dihidupkan, pelanggan mesti muat naik resit. Tempahan tanpa resit dibatalkan automatik selepas tempoh di bawah dan slot dibuka semula. Resit masuk Google Drive anda; semak akaun bank sebelum sahkan kerana resit boleh dipalsukan.'),
+      field(t, 'tempoh_bayar_minit', 'Tempoh bayar (minit)', { type: 'number', inputmode: 'numeric', ro, hint: 'Lalai 60 minit (1 jam). Minimum 15, maksimum 1440 (24 jam).' }),
+      field(t, 'bank_nama', 'Nama bank', { max: 60, ro, optional: true, placeholder: 'cth Maybank' }),
+      field(t, 'bank_akaun', 'Nombor akaun', { max: 40, ro, optional: true, inputmode: 'numeric' }),
+      field(t, 'bank_pemegang', 'Nama pemegang akaun', { max: 80, ro, optional: true }),
+      qrEditor(ctx, t, ro),
+      field(t, 'arahan_deposit', 'Arahan tambahan', { multiline: true, max: 500, ro, optional: true, hint: 'Contoh: "Tulis Ref ID dalam rujukan bayaran." Dipaparkan selepas pelanggan menempah sahaja.' }),
+      field(t, 'link_bayaran', 'Pautan bayaran', { type: 'url', ro, optional: true })
+    ], tSave(['deposit', 'deposit_wajib', 'tempoh_bayar_minit', 'bank_nama', 'bank_akaun', 'bank_pemegang', 'arahan_deposit', 'link_bayaran'])),
+    section('Soalan tambahan', ro, [
+      soalanEditor(soalan, S.addons, ro)
+    ], async () => (await put(ctx, 'tetapan', { soalan_tambahan: soalan.filter((q) => (q.label || '').trim()) })).err || null,
+    { hint: `Maksimum ${MAX_SOALAN} soalan. Jawapan disimpan dalam lajur maklumat_tambahan di Sheet dan dipaparkan dalam senarai tempahan.` }),
+    section('Terma dan mesej', ro, [
       field(t, 'terma', 'Terma (satu baris satu terma)', { multiline: true, max: 2000, ro, rows: 5 }),
       field(t, 'faedah', 'Apa pelanggan dapat (satu baris satu perkara)', { multiline: true, max: 2000, ro, rows: 4, optional: true }),
       field(t, 'mesej_wa', 'Pembuka mesej WhatsApp pelanggan', { max: 300, ro }),
       h('div', { class: 'row-2' }, field(t, 'tempoh_sesi_minit', 'Minit setiap sesi', { type: 'number', inputmode: 'numeric', ro }), field(t, 'maks_dewasa', 'Maksimum dewasa', { type: 'number', inputmode: 'numeric', ro })),
       field(t, 'umur_kanak_percuma', 'Umur kanak-kanak percuma (tahun ke bawah)', { type: 'number', inputmode: 'numeric', ro })
-    ], tSave(['deposit', 'arahan_deposit', 'link_bayaran', 'terma', 'faedah', 'mesej_wa', 'tempoh_sesi_minit', 'maks_dewasa', 'umur_kanak_percuma'])),
+    ], tSave(['terma', 'faedah', 'mesej_wa', 'tempoh_sesi_minit', 'maks_dewasa', 'umur_kanak_percuma'])),
     h('a', { class: 'btn secondary mt', href: ctx.me.studio.url, target: '_blank', rel: 'noopener' }, icon('eye'), 'Lihat halaman awam'));
 }

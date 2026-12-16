@@ -47,3 +47,11 @@ details.sect .body { padding: 16px; }
 .grow { flex: 1; }
 .stat { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
 .row-2 > .card.flat { margin: 0; }
+
+/* Fasa 9 */
+.row-btn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qr-pratonton { display: block; width: 160px; height: 160px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 6px; margin: 6px 0 8px; }
+.soalan-addon { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.soalan-addon .caption { flex-basis: 100%; }
+.btn.disabled { opacity: .55; pointer-events: none; }
+.maklumat-tambahan { white-space: pre-line; }

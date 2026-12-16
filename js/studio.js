@@ -8,6 +8,7 @@ import { formatRM, toSen } from './core/pricing.js';
 import { normalizePhone, isValidPhone, isEmail, isValidRef } from './core/validate.js';
 import { daysInMonth, formatDate, parseDate } from './core/dates.js';
 import { daftarSW, bolehPasang, onBolehPasang, pasang, iPhone } from './lib/pwa.js';
+import { mampatGambar } from './lib/gambar.js';
 
 const CFG = window.ANNUR_CONFIG || {};
 const app = $('#app');
@@ -20,7 +21,7 @@ const KEY_REF = 'annur_ref_' + slug;
 
 let C = null;
 let S = { tarikh: '', slotIds: [], addonIds: [], dewasa: 1, kanak: 0 };
-const P = { nama: '', telefon: '', emel: '', catatan: '', pdpa: false }; // data peribadi: memori sahaja, tidak disimpan
+const P = { nama: '', telefon: '', emel: '', catatan: '', pdpa: false, jawapan: {} }; // data peribadi: memori sahaja, tidak disimpan
 let hasil = null;
 let bulan = null;
 const slotCache = new Map();
@@ -122,7 +123,7 @@ async function segarConfig() {
 
 function route() {
   segarConfig();
-  const r = location.hash.replace(/^#\/?/, '');
+  const [r] = location.hash.replace(/^#\/?/, '').split('?');
   document.body.classList.remove('ada-actionbar');
   document.body.classList.toggle('tanpa-wa', r === 'berjaya');
   if (C.tertutup) {
@@ -227,6 +228,22 @@ function heroLogo() {
   return img;
 }
 
+// Header: gambar banner studio (pilihan) dengan lapisan gelap supaya teks putih kekal terbaca
+function hero(...isi) {
+  const s = C.studio;
+  const el = h('header', { class: s.gambar_header ? 's-hero has-img' : 's-hero' });
+  if (s.gambar_header) {
+    const bg = h('img', { class: 's-hero-bg', src: s.gambar_header, alt: '', referrerpolicy: 'no-referrer', fetchpriority: 'high' });
+    bg.addEventListener('error', () => {
+      bg.remove();
+      el.classList.remove('has-img');
+    });
+    el.append(bg);
+  }
+  clear(el, ...el.childNodes, heroLogo(), ...isi);
+  return el;
+}
+
 function carousel(urls) {
   if (!urls || !urls.length) return null;
   const track = h('div', { class: 'track', tabindex: '0', 'aria-label': 'Gambar studio' });
@@ -264,7 +281,7 @@ function home() {
   const s = C.studio;
   const waktu = [['Pagi', s.waktu_pagi], ['Petang', s.waktu_petang], ['Malam', s.waktu_malam]].filter(([, v]) => v);
   clear(app,
-    h('header', { class: 's-hero' }, heroLogo(), h('h1', {}, s.tajuk_hero || s.nama_studio), s.subtajuk_hero ? h('p', {}, s.subtajuk_hero) : null),
+    hero(h('h1', {}, s.tajuk_hero || s.nama_studio), s.subtajuk_hero ? h('p', {}, s.subtajuk_hero) : null),
     h('div', { class: 's-cards' },
       h('a', { class: 'primary', href: '#/memo' }, icon('calendar-blank'), 'Tempah Sekarang', h('small', {}, 'Pilih tarikh dan slot')),
       h('a', { href: '#/status' }, icon('ticket'), 'Semak Status', h('small', {}, 'Guna Ref ID'))),
@@ -637,6 +654,38 @@ async function viewButiran() {
     pdpaErr.textContent = m;
     pdpaErr.hidden = !m;
   };
+  // Soalan tambahan studio: dipapar ikut add-on yang dipilih (validate.soalanBerkenaan)
+  const soalan = Array.isArray(C.soalan) ? C.soalan : [];
+  const soalanBox = h('div', {});
+  const renderSoalan = () => {
+    for (const k of Object.keys(errs)) if (k.startsWith('jawapan_')) delete errs[k];
+    const aktif = soalan.filter((q) => !q.addon_ids.length || q.addon_ids.some((a) => S.addonIds.includes(a)));
+    if (!aktif.length) return clear(soalanBox);
+    clear(soalanBox, h('div', { class: 'card' }, h('h2', {}, 'Maklumat tambahan'), aktif.map((q) => {
+      const id = 'p-q-' + q.id;
+      const max = q.jenis === 'panjang' ? 500 : 200;
+      const input = q.jenis === 'panjang' ? h('textarea', { id, maxlength: max, 'aria-describedby': id + '-err' }) : h('input', { id, type: 'text', maxlength: max, 'aria-describedby': id + '-err' });
+      input.value = P.jawapan[q.id] || '';
+      const err = h('div', { class: 'err', id: id + '-err', hidden: true });
+      input.addEventListener('input', () => {
+        P.jawapan[q.id] = input.value;
+        err.hidden = true;
+        input.removeAttribute('aria-invalid');
+      });
+      errs['jawapan_' + q.id] = (m) => {
+        err.textContent = m;
+        err.hidden = !m;
+        if (m) input.setAttribute('aria-invalid', 'true');
+      };
+      return h('div', { class: 'field' }, h('label', { for: id }, q.label, q.wajib ? null : h('span', { class: 'muted' }, ' (pilihan)')), input, err);
+    })));
+  };
+  const jawapanAktif = () => {
+    const out = {};
+    for (const q of soalan) if (!q.addon_ids.length || q.addon_ids.some((a) => S.addonIds.includes(a))) out[q.id] = (P.jawapan[q.id] || '').trim();
+    return out;
+  };
+
   const tsBox = h('div', { class: 'ts-wrap' });
   const msg = h('div', {});
   const btn = h('button', { class: 'btn', type: 'submit' }, 'Sahkan Tempahan');
@@ -655,6 +704,7 @@ async function viewButiran() {
         S.addonIds = cb.checked ? [...S.addonIds, a.addon_id] : S.addonIds.filter((i) => i !== a.addon_id);
         save();
         updJumlah();
+        renderSoalan();
       });
       return h('label', { class: 'addon' }, cb, h('b', {}, a.nama), h('span', { class: 'num' }, '+' + rm(a.harga)));
     })) : null,
@@ -664,11 +714,12 @@ async function viewButiran() {
     h('div', { class: 'card' }, h('h2', {}, 'Maklumat anda'),
       field('nama', 'Nama', { max: 80, autocomplete: 'name' }),
       field('telefon', 'Nombor telefon', { type: 'tel', inputmode: 'tel', autocomplete: 'tel', max: 20 }, 'Diguna untuk semak status bersama Ref ID.'),
-      field('emel', 'Emel', { type: 'email', inputmode: 'email', autocomplete: 'email', max: 254, optional: true }),
+      field('emel', 'Emel', { type: 'email', inputmode: 'email', autocomplete: 'email', max: 254 }, 'Untuk salinan tempahan dan Ref ID.'),
       field('catatan', 'Catatan', { multiline: true, max: 200, optional: true })),
+    soalanBox,
     h('div', { class: 'card stack' },
       h('label', { class: 'check', for: 'p-pdpa' }, pdpa, h('span', {},
-        `Saya bersetuju nama, telefon dan emel saya disimpan oleh ${s.nama_studio} untuk menguruskan tempahan ini. Untuk akses atau pembetulan data, hubungi ${s.nama_studio}. `,
+        `Saya bersetuju maklumat saya (nama, telefon, emel, maklumat tambahan dan resit deposit jika dimuat naik) disimpan oleh ${s.nama_studio} untuk menguruskan tempahan ini. Untuk akses atau pembetulan data, hubungi ${s.nama_studio}. `,
         h('a', { href: '/privasi', target: '_blank', rel: 'noopener' }, 'Notis privasi'))),
       pdpaErr,
       tsBox),
@@ -683,7 +734,12 @@ async function viewButiran() {
     const nama = P.nama.trim();
     if (!nama) { errs.nama('Sila isi nama.'); ok = false; }
     if (!isValidPhone(normalizePhone(P.telefon))) { errs.telefon('Nombor telefon tidak sah. Contoh: 012-345 6789'); ok = false; }
-    if (P.emel.trim() && !isEmail(P.emel.trim())) { errs.emel('Format emel tidak sah.'); ok = false; }
+    if (!P.emel.trim()) { errs.emel('Sila isi emel.'); ok = false; }
+    else if (!isEmail(P.emel.trim())) { errs.emel('Format emel tidak sah.'); ok = false; }
+    const jawapan = jawapanAktif();
+    for (const q of soalan) {
+      if (q.wajib && jawapan[q.id] === '' && errs['jawapan_' + q.id]) { errs['jawapan_' + q.id]('Sila isi maklumat ini.'); ok = false; }
+    }
     if (!P.pdpa) { errs.pdpa('Sila tanda persetujuan untuk meneruskan.'); ok = false; }
     if (!ok) {
       const f = $('[aria-invalid="true"]', form) || pdpa;
@@ -697,7 +753,7 @@ async function viewButiran() {
     setBusy(btn, true, 'Menghantar...');
     const body = {
       nama, telefon: P.telefon, emel: P.emel.trim(), catatan: P.catatan.trim(), tarikh: S.tarikh, slot_ids: S.slotIds,
-      addon_ids: S.addonIds, dewasa: S.dewasa, kanak: S.kanak, pdpa: true, turnstile: tsToken
+      addon_ids: S.addonIds, dewasa: S.dewasa, kanak: S.kanak, jawapan, pdpa: true, turnstile: tsToken
     };
     let r;
     let j;
@@ -711,12 +767,13 @@ async function viewButiran() {
       return;
     }
     if (r.ok && j.ok) {
-      hasil = { ...j, nama, dewasa: S.dewasa, kanak: S.kanak };
+      hasil = { ...j, nama, telefon: P.telefon, dewasa: S.dewasa, kanak: S.kanak };
       store.set(KEY_REF, j.ref);
       S = { tarikh: '', slotIds: [], addonIds: [], dewasa: 1, kanak: 0 };
       save();
       slotCache.clear();
       P.catatan = '';
+      P.jawapan = {};
       P.pdpa = false;
       go('berjaya');
       return;
@@ -751,6 +808,7 @@ async function viewButiran() {
 
   clear(app, h('div', { class: 'page' }, backLink('slot'), h('h1', {}, 'Butiran tempahan'), form));
   updJumlah();
+  renderSoalan();
   loadTurnstile(tsBox);
 }
 
@@ -770,19 +828,22 @@ function viewBerjaya() {
     `Slot: ${t.slot_label}`,
     `Pax: ${pax}`,
     t.addon ? `Add-on: ${t.addon}` : '',
+    t.maklumat_tambahan || '',
     `Jumlah: ${rm(t.jumlah)}`
   ].filter(Boolean).join('\n');
   const wa = waUrl(pesan);
   renderWa(pesan);
+  const tempahan = { ref: hasil.ref, status: t.status, resit: false, resit_bil: 0, tamat_pada: b.tamat_pada || null };
   clear(app, h('div', { class: 'page' },
     h('div', { class: 'success-mark' }, icon('check', 'ic ic-xl')),
     h('h1', { class: 'center' }, 'Tempahan diterima'),
-    h('p', { class: 'center muted' }, 'Simpan Ref ID ini. Anda perlukannya untuk semak status.'),
+    h('p', { class: 'center muted' }, 'Simpan Ref ID ini. Salinan juga dihantar ke emel anda (jika studio mengaktifkan emel).'),
     h('div', { class: 'ref-box' }, h('div', { class: 'caption' }, 'Ref ID'), h('div', { class: 'ref' }, hasil.ref),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => copyText(hasil.ref) }, icon('copy'), 'Salin')),
+    kadBayaran(tempahan, { ...b, maks_resit: 3 }, hasil.telefon),
     wa ? h('div', { class: 'card stack' },
-      h('h2', {}, 'Langkah seterusnya'),
-      h('p', { class: 'mb0' }, 'Hantar maklumat tempahan kepada studio melalui WhatsApp untuk pengesahan.'),
+      h('h2', {}, 'Hubungi studio'),
+      h('p', { class: 'mb0' }, 'Hantar maklumat tempahan kepada studio melalui WhatsApp jika ada pertanyaan.'),
       h('a', { class: 'btn wa', href: wa, target: '_blank', rel: 'noopener' }, icon('whatsapp-logo'), 'Hantar WhatsApp ke studio')) : null,
     h('div', { class: 'ringkas mt' },
       h('div', { class: 'baris' }, h('span', {}, 'Tarikh'), h('span', {}, fmtTarikh(t.tarikh))),
@@ -792,50 +853,113 @@ function viewBerjaya() {
       h('div', { class: 'baris' }, h('span', {}, 'Status'), h('span', {}, STATUS_LABEL[t.status] || t.status)),
       h('hr', {}),
       h('div', { class: 'baris' }, h('span', {}, 'Jumlah'), h('span', { class: 'jumlah' }, rm(t.jumlah)))),
-    Number(b.deposit) > 0 || b.arahan_deposit || b.link_bayaran ? h('div', { class: 'card stack' },
-      h('h2', {}, 'Bayaran deposit'),
-      Number(b.deposit) > 0 ? h('p', { class: 'mb0' }, 'Deposit: ', h('b', { class: 'num' }, rm(b.deposit))) : null,
-      b.arahan_deposit ? h('p', { class: 'pre mb0' }, b.arahan_deposit) : null,
-      b.link_bayaran ? h('a', { class: 'btn secondary', href: b.link_bayaran, target: '_blank', rel: 'noopener' }, icon('money'), 'Bayar deposit') : null,
-      h('p', { class: 'caption mb0' }, 'Tempahan disahkan oleh studio selepas deposit diterima.')) : null,
-    h('a', { class: 'btn secondary mt', href: '#/status' }, 'Semak status tempahan'),
+    t.maklumat_tambahan ? h('div', { class: 'card' }, h('h2', {}, 'Maklumat tambahan'), h('p', { class: 'pre mb0' }, t.maklumat_tambahan)) : null,
+    h('a', { class: 'btn secondary mt', href: '#/status?ref=' + encodeURIComponent(hasil.ref) }, 'Semak status tempahan'),
     footer()));
 }
 
+// Jam tamat dari ISO "2026-12-16T15:30:00+08:00" -> "3:30 PM, 16/12/2026" (waktu Malaysia, server sudah tukar)
+function fmtTamat(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso || '');
+  if (!m) return '';
+  const jam = Number(m[4]);
+  return `${((jam + 11) % 12) + 1}:${m[5]} ${jam < 12 ? 'AM' : 'PM'}, ${m[3]}/${m[2]}/${m[1]}`;
+}
+
+// Kad bayaran deposit: jumlah, akaun bank, QR, arahan, pautan bayar dan muat naik resit.
+// tempahan: { ref, status, resit, resit_bil, tamat_pada }. bayaran: paymentInfo + maks_resit.
+function kadBayaran(tempahan, bayaran, telefon, onKemaskini) {
+  const b = bayaran || {};
+  if (!b || tempahan.status !== 'PENDING') return null;
+  const ada = Number(b.deposit) > 0 || b.arahan_deposit || b.link_bayaran || b.bank_akaun || b.ada_qr;
+  if (!ada) return null;
+  const perluResit = Number(b.deposit) > 0 || b.deposit_wajib;
+  const kad = h('div', { class: 'card stack bayar' });
+  const baris = (label, nilai, salin) => h('div', { class: 'bank-row' },
+    h('span', { class: 'caption' }, label),
+    h('b', { class: salin ? 'num' : null }, nilai),
+    salin ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => copyText(nilai.replace(/\s+/g, '')) }, icon('copy'), 'Salin') : null);
+  const qr = b.ada_qr ? h('img', { class: 'qr-img', src: `/api/public/${encodeURIComponent(slug)}/qr`, alt: 'Kod QR pembayaran studio', loading: 'lazy' }) : null;
+  const qrBox = qr ? h('div', { class: 'qr-box' }, qr,
+    h('a', { class: 'btn ghost small', href: `/api/public/${encodeURIComponent(slug)}/qr`, download: `qr-${slug}.jpg` }, icon('download-simple'), 'Simpan gambar QR')) : null;
+  if (qr) qr.addEventListener('error', () => qrBox.remove());
+
+  const resitBox = h('div', { class: 'stack' });
+  const renderResit = (t) => {
+    if (!perluResit) return clear(resitBox);
+    const maks = b.maks_resit || 3;
+    const baki = maks - (t.resit_bil || 0);
+    const status = t.resit
+      ? notice('ok', `Resit diterima (${t.resit_bil}/${maks}). Studio akan menyemak dan mengesahkan deposit anda.`)
+      : t.tamat_pada
+        ? notice('warning', `Sila bayar deposit dan muat naik resit sebelum ${fmtTamat(t.tamat_pada)}. Jika tidak, tempahan dibatalkan dan slot dilepaskan secara automatik.`)
+        : null;
+    if (baki <= 0) return clear(resitBox, status, h('p', { class: 'caption mb0' }, 'Had muat naik resit dicapai. Hubungi studio melalui WhatsApp jika perlu.'));
+    const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/*', class: 'sr-only', id: 'resit-' + t.ref });
+    const label = h('label', { class: 'btn' + (t.resit ? ' secondary' : ''), for: input.id }, icon('image'), t.resit ? 'Muat naik resit lain' : 'Muat naik resit');
+    const out = h('div', { 'aria-live': 'polite' });
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      clear(out, h('p', { class: 'caption mb0' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), ' Memproses gambar...'));
+      label.classList.add('disabled');
+      const g = await mampatGambar(file);
+      if (!g.ok) {
+        label.classList.remove('disabled');
+        return clear(out, notice('warning', g.mesej));
+      }
+      clear(out, h('img', { class: 'resit-pratonton', src: g.dataUrl, alt: 'Pratonton resit' }), h('p', { class: 'caption mb0' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), ' Menghantar resit...'));
+      let j;
+      try {
+        const r = await fetch(`/api/public/${encodeURIComponent(slug)}/resit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref: t.ref, telefon, gambar: g.dataUrl }) });
+        j = await r.json();
+      } catch {
+        j = { ok: false, mesej: navigator.onLine === false ? 'Perlukan sambungan internet. Resit BELUM dihantar.' : 'Gagal menghantar resit. Cuba lagi.' };
+      }
+      label.classList.remove('disabled');
+      if (!j.ok) return clear(out, notice('warning', j.mesej || 'Gagal menghantar resit. Cuba lagi.'));
+      toast(j.mesej || 'Resit diterima.', 4000);
+      const baru = { ...t, ...(j.tempahan || {}), resit: true, resit_bil: (j.tempahan && j.tempahan.resit_bil) || (t.resit_bil || 0) + 1 };
+      if (onKemaskini) onKemaskini(j);
+      renderResit(baru);
+    });
+    clear(resitBox, status, input, label, out,
+      h('p', { class: 'caption mb0' }, 'Ambil gambar skrin resit bank atau e-wallet. Gambar dimampatkan sebelum dihantar.'));
+  };
+  renderResit(tempahan);
+
+  return clear(kad,
+    h('h2', {}, 'Bayaran deposit'),
+    Number(b.deposit) > 0 ? h('p', { class: 'mb0' }, 'Jumlah deposit: ', h('b', { class: 'num' }, rm(b.deposit))) : null,
+    b.bank_akaun ? h('div', { class: 'bank' },
+      b.bank_nama ? baris('Bank', b.bank_nama) : null,
+      baris('No. akaun', b.bank_akaun, true),
+      b.bank_pemegang ? baris('Nama pemegang', b.bank_pemegang) : null) : null,
+    qrBox,
+    b.arahan_deposit ? h('p', { class: 'pre mb0' }, b.arahan_deposit) : null,
+    b.link_bayaran ? h('a', { class: 'btn secondary', href: b.link_bayaran, target: '_blank', rel: 'noopener' }, icon('money'), 'Bayar deposit') : null,
+    resitBox,
+    h('p', { class: 'caption mb0' }, 'Tempahan disahkan oleh studio selepas deposit diterima dalam akaun mereka.'));
+}
+
 // ---------------------------------------------------------------------------------------------
-// S-17 Semak status
+// S-17 Semak status (+ Lupa Ref ID: telefon + tarikh tempahan)
 // ---------------------------------------------------------------------------------------------
 function viewStatus() {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
   const refIn = h('input', { id: 'q-ref', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'AB-XXXXXX', maxlength: 9 });
-  refIn.value = store.get(KEY_REF, '') || '';
+  refIn.value = (qs.get('ref') || store.get(KEY_REF, '') || '').toUpperCase();
   const telIn = h('input', { id: 'q-tel', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '012-345 6789', maxlength: 20 });
+  if (P.telefon) telIn.value = P.telefon;
   const out = h('div', { 'aria-live': 'polite' });
   const btn = h('button', { class: 'btn', type: 'submit' }, 'Semak');
   const form = h('form', { class: 'card stack', novalidate: true },
     h('div', { class: 'field' }, h('label', { for: 'q-ref' }, 'Ref ID'), refIn),
     h('div', { class: 'field mb0' }, h('label', { for: 'q-tel' }, 'Nombor telefon yang digunakan semasa tempah'), telIn),
     btn);
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const ref = refIn.value.trim().toUpperCase();
-    const telefon = telIn.value;
-    if (!isValidRef(ref) || !isValidPhone(normalizePhone(telefon))) {
-      clear(out, notice('warning', 'Masukkan Ref ID (contoh AB-K7M2QP) dan nombor telefon yang betul.'));
-      return;
-    }
-    setBusy(btn, true, 'Menyemak...');
-    let j = null;
-    try {
-      const r = await fetch(`/api/public/${encodeURIComponent(slug)}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref, telefon }) });
-      j = await r.json();
-    } catch {
-      j = { ok: false, mesej: 'Gagal, cuba lagi.' };
-    }
-    setBusy(btn, false);
-    if (!j.ok) {
-      clear(out, notice('warning', j.mesej || 'Tiada tempahan sepadan.'));
-      return;
-    }
+
+  const paparTempahan = (j, telefon) => {
     const t = j.tempahan;
     store.set(KEY_REF, t.ref);
     clear(out, h('div', { class: 'card stack' },
@@ -845,9 +969,79 @@ function viewStatus() {
         h('dt', {}, 'Slot'), h('dd', {}, t.slot_label),
         h('dt', {}, 'Pax'), h('dd', {}, `${t.dewasa} dewasa${t.kanak ? `, ${t.kanak} kanak-kanak` : ''}`),
         h('dt', {}, 'Jumlah'), h('dd', { class: 'num' }, rm(t.jumlah))),
-      t.status === 'PENDING' ? h('p', { class: 'caption mb0' }, 'Tempahan akan disahkan oleh studio selepas deposit diterima.') : null));
+      t.tamat_tempoh ? notice('urgent', 'Tempoh bayaran deposit sudah tamat, jadi tempahan ini dibatalkan dan slot telah dilepaskan. Sila buat tempahan baharu.') : null,
+      t.status === 'PENDING' && !j.bayaran ? h('p', { class: 'caption mb0' }, 'Tempahan akan disahkan oleh studio selepas deposit diterima.') : null),
+    kadBayaran(t, j.bayaran, telefon));
+  };
+
+  const semak = async (ref, telefon) => {
+    setBusy(btn, true, 'Menyemak...');
+    let j = null;
+    try {
+      const r = await fetch(`/api/public/${encodeURIComponent(slug)}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref, telefon }) });
+      j = await r.json();
+    } catch {
+      j = { ok: false, mesej: 'Gagal, cuba lagi.' };
+    }
+    setBusy(btn, false);
+    if (!j.ok) return clear(out, notice('warning', j.mesej || 'Tiada tempahan sepadan.'));
+    paparTempahan(j, telefon);
+  };
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ref = refIn.value.trim().toUpperCase();
+    const telefon = telIn.value;
+    if (!isValidRef(ref) || !isValidPhone(normalizePhone(telefon))) {
+      clear(out, notice('warning', 'Masukkan Ref ID (contoh AB-K7M2QP) dan nombor telefon yang betul.'));
+      return;
+    }
+    semak(ref, telefon);
   });
-  clear(app, h('div', { class: 'page' }, h('h1', {}, 'Semak status tempahan'), form, out, footer()));
+
+  // Lupa Ref ID
+  const cTel = h('input', { id: 'c-tel', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '012-345 6789', maxlength: 20 });
+  const cTarikh = h('input', { id: 'c-tarikh', type: 'date' });
+  const cOut = h('div', { 'aria-live': 'polite' });
+  const cBtn = h('button', { class: 'btn secondary', type: 'submit' }, 'Cari tempahan');
+  const cForm = h('form', { class: 'stack', novalidate: true },
+    h('p', { class: 'caption mb0' }, 'Masukkan nombor telefon dan tarikh sesi bergambar yang anda tempah.'),
+    h('div', { class: 'field' }, h('label', { for: 'c-tel' }, 'Nombor telefon'), cTel),
+    h('div', { class: 'field' }, h('label', { for: 'c-tarikh' }, 'Tarikh sesi'), cTarikh),
+    cBtn, cOut);
+  cForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const telefon = cTel.value;
+    const tarikh = cTarikh.value;
+    if (!isValidPhone(normalizePhone(telefon)) || !parseDate(tarikh)) {
+      clear(cOut, notice('warning', 'Masukkan nombor telefon dan tarikh sesi yang betul.'));
+      return;
+    }
+    setBusy(cBtn, true, 'Mencari...');
+    let j;
+    try {
+      const r = await fetch(`/api/public/${encodeURIComponent(slug)}/cari`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ telefon, tarikh }) });
+      j = await r.json();
+    } catch {
+      j = { ok: false, mesej: 'Gagal, cuba lagi.' };
+    }
+    setBusy(cBtn, false);
+    if (!j.ok) return clear(cOut, notice('warning', j.mesej || 'Tiada tempahan sepadan.'));
+    clear(cOut, h('ul', { class: 'cari-senarai' }, j.tempahan.map((t) => h('li', {},
+      h('div', {}, h('b', { class: 'num' }, t.ref), h('div', { class: 'caption' }, `${t.slot_label} · ${STATUS_LABEL[t.status] || t.status}`)),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+        refIn.value = t.ref;
+        telIn.value = telefon;
+        lupa.open = false;
+        semak(t.ref, telefon);
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } }, 'Semak')))));
+  });
+  const lupa = h('details', { class: 'card lupa' }, h('summary', {}, 'Lupa Ref ID?'), cForm);
+
+  clear(app, h('div', { class: 'page' }, h('h1', {}, 'Semak status tempahan'), form, lupa, out, footer()));
+  if (qs.get('ref') && isValidRef(refIn.value) && isValidPhone(normalizePhone(telIn.value))) semak(refIn.value, telIn.value);
+  else if (qs.get('ref')) telIn.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -858,7 +1052,7 @@ function renderTertutup() {
   nav.hidden = true;
   const wa = waUrl('Salam, saya nak bertanya tentang tempahan.');
   clear(app,
-    h('header', { class: 's-hero' }, heroLogo(), h('h1', {}, s.nama_studio || 'Studio')),
+    hero(h('h1', {}, s.nama_studio || 'Studio')),
     h('div', { class: 'page' },
       h('div', { class: 'card stack' },
         h('h2', {}, C.tertutup === 'ditutup' ? 'Tempahan ditutup buat masa ini' : 'Tempahan tidak tersedia buat masa ini'),

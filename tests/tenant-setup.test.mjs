@@ -52,10 +52,10 @@ test('setup penuh: Sheet dengan 10 tab dan header tepat, seed, registry dikemas 
   assert.equal(tet.deposit, 50);
   assert.deepEqual(tab(g, t.sheetId, 'Addon').rows.slice(1), [['A01', 'Frame', 30, 'TRUE', 1]]);
   assert.deepEqual(tab(g, t.sheetId, 'Banner').rows.slice(1), [['B01', 'https://i.postimg.cc/abc/banner.jpg', 1, 'TRUE']]);
-  assert.deepEqual(tab(g, t.sheetId, 'Info').rows[1], ['skema', '1']);
+  assert.deepEqual(tab(g, t.sheetId, 'Info').rows[1], ['skema', '2']);
   assert.equal(tab(g, t.sheetId, 'Tempahan').rows.length, 1, 'hanya header');
   const log = tab(g, t.sheetId, 'Log').rows;
-  assert.deepEqual(log[1].slice(1), ['sistem', 'setup', 'sheet', 'skema=1']);
+  assert.deepEqual(log[1].slice(1), ['sistem', 'setup', 'sheet', 'skema=2']);
 
   const reqs = sh.requests;
   const dv = reqs.filter((x) => x.setDataValidation).map((x) => x.setDataValidation.rule.condition.values.map((v) => v.userEnteredValue).join('/'));
@@ -198,7 +198,7 @@ test('idempotent: setup dijalankan semula tidak mencipta atau menggandakan apa-a
   assert.equal(r.j.slug, 'wakanda', 'slug tidak berubah selepas setup');
   assert.equal(g.state.createCount, 1);
   assert.equal(tab(g, id, 'Slot').rows.length, 27);
-  assert.equal(tab(g, id, 'Tetapan').rows.length, 25);
+  assert.equal(tab(g, id, 'Tetapan').rows.length, 33);
   assert.equal(tab(g, id, 'Log').rows.length, 2, 'tiada log baharu bila tiada perubahan');
 });
 

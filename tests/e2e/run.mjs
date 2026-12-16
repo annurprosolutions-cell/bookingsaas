@@ -86,6 +86,7 @@ async function tempah(nama, telefon) {
   await page.getByRole('link', { name: 'Seterusnya' }).click();
   await isi('p-nama', nama);
   await isi('p-telefon', telefon);
+  await isi('p-emel', 'pelanggan@contoh.my');
   await page.check('#p-pdpa');
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Sahkan Tempahan' }).click();
@@ -96,6 +97,22 @@ await kes('Pelanggan: tempah slot 09:00 AM esok, dapat Ref ID', async () => {
   await page.locator('.ref').waitFor({ timeout: 10000 });
   ref = (await page.locator('.ref').textContent()).trim();
   assert.match(ref, /^AB-[A-Z0-9]{6}$/);
+});
+
+await kes('Pelanggan: muat naik resit deposit (dimampatkan di pelayar, masuk Drive studio)', async () => {
+  const png = await page.screenshot({ type: 'png' }); // gambar sebenar untuk diuji
+  await page.locator('input[type=file]').setInputFiles({ name: 'resit.png', mimeType: 'image/png', buffer: png });
+  await page.getByText(/Resit diterima \(1\/3\)/).waitFor({ timeout: 10000 });
+});
+
+await kes('Lupa Ref ID: cari dengan telefon + tarikh', async () => {
+  await page.goto(BASE + '/studioe2e#/status');
+  await page.getByText('Lupa Ref ID?').click();
+  const esok = new Date(Date.now() + 8 * 3600e3 + 86400e3).toISOString().slice(0, 10);
+  await page.fill('#c-tel', '0123456789');
+  await page.fill('#c-tarikh', esok);
+  await page.getByRole('button', { name: 'Cari tempahan' }).click();
+  await page.locator('.cari-senarai', { hasText: ref }).waitFor({ timeout: 5000 });
 });
 
 await kes('Slot yang sama kini penuh (tiada double booking)', async () => {

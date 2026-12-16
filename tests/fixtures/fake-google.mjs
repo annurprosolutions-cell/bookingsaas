@@ -5,6 +5,7 @@
 // Pilihan:
 //   email, refreshToken (null = tiada), scope
 //   failOn(method, pathname) -> status HTTP (0 = tiada kegagalan) untuk menguji rollback
+// Fasa 9: state.files (folder dan fail Drive), state.emails (emel Gmail yang dihantar, sudah dinyahkod)
 import { b64urlEncode } from '../../worker/lib/crypto.js';
 
 export const CLIENT_ID = '123-abc.apps.googleusercontent.com';
@@ -58,7 +59,8 @@ export function fakeGoogle(opts = {}) {
     failOn: () => 0,
     ...opts
   };
-  const state = { calls: [], revoked: [], sheets: new Map(), refreshCount: 0, accessUsed: [], createCount: 0, tokenOwner: new Map() };
+  const state = { calls: [], revoked: [], sheets: new Map(), refreshCount: 0, accessUsed: [], createCount: 0, tokenOwner: new Map(), files: new Map(), emails: [] };
+  let nextFile = 1;
   let nextSheet = 1;
   let nextTabId = 100;
 
@@ -240,9 +242,48 @@ export function fakeGoogle(opts = {}) {
       }
     }
 
+    const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+    if (pathname === DRIVE && method === 'POST') {
+      const b = JSON.parse(init.body);
+      const id = 'folder-' + String(nextFile++).padStart(10, '0');
+      state.files.set(id, { name: b.name, mimeType: b.mimeType, parents: [], trashed: false, bytes: null });
+      return res({ id, name: b.name });
+    }
+    if (pathname === 'https://www.googleapis.com/upload/drive/v3/files' && method === 'POST') {
+      if (!/uploadType=multipart/.test(url)) return gerr(400, 'INVALID_ARGUMENT');
+      const ct = (init.headers && init.headers['content-type']) || '';
+      const boundary = (/boundary=(\S+)/.exec(ct) || [])[1];
+      const raw = Buffer.from(init.body).toString('latin1');
+      const parts = raw.split('--' + boundary).slice(1, -1).map((p) => p.replace(/^\r\n/, '').replace(/\r\n$/, ''));
+      const [mh, mb] = parts[0].split('\r\n\r\n');
+      const meta = JSON.parse(mb);
+      const i = parts[1].indexOf('\r\n\r\n');
+      const bytes = new Uint8Array(Buffer.from(parts[1].slice(i + 4), 'latin1'));
+      void mh;
+      for (const par of meta.parents || []) {
+        const f = state.files.get(par);
+        if (!f || f.trashed) return gerr(404, 'NOT_FOUND');
+      }
+      const id = 'file-' + String(nextFile++).padStart(10, '0');
+      state.files.set(id, { name: meta.name, mimeType: meta.mimeType, parents: meta.parents || [], trashed: false, bytes });
+      return res({ id, name: meta.name, webViewLink: `https://drive.google.com/file/d/${id}/view?usp=drivesdk` });
+    }
+    if (pathname === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' && method === 'POST') {
+      if (!/gmail\.send/.test(o.scope)) return gerr(403, 'PERMISSION_DENIED');
+      const { raw } = JSON.parse(init.body);
+      const mime = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+      state.emails.push({ access, mime });
+      return res({ id: 'msg-' + state.emails.length, threadId: 't' });
+    }
+
     const d = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)/.exec(url);
     if (d) {
       const id = decodeURIComponent(d[1]);
+      const f = state.files.get(id);
+      if (f) {
+        if (/[?&]alt=media/.test(url)) return new Response(f.bytes || new Uint8Array(), { status: 200, headers: { 'content-type': f.mimeType } });
+        return res({ id, name: f.name, trashed: !!f.trashed, mimeType: f.mimeType, parents: f.parents });
+      }
       const sh = state.sheets.get(id);
       if (!sh) return gerr(404, 'NOT_FOUND');
       return res({ id, name: sh.title, trashed: !!sh.trashed, mimeType: 'application/vnd.google-apps.spreadsheet' });

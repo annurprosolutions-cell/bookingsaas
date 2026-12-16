@@ -13,9 +13,10 @@ body.studio .page { padding: 16px 16px 0; }
 
 /* hero */
 .s-hero { position: relative; color: #fff; padding: 28px 16px 64px; background: linear-gradient(135deg, var(--brand), var(--teal)); overflow: hidden; }
-.s-hero.has-img { background-size: cover; background-position: center; }
-.s-hero.has-img::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.6)); }
-.s-hero > * { position: relative; }
+.s-hero.has-img { padding-top: 96px; background: #222; }
+.s-hero.has-img::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.65)); }
+.s-hero > * { position: relative; z-index: 2; }
+.s-hero > .s-hero-bg { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; }
 .s-logo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: #fff; border: 2px solid rgba(255,255,255,.85); display: block; margin-bottom: 12px; }
 .s-logo-ph { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.22); display: grid; place-items: center; font-weight: 700; font-size: 1.4rem; margin-bottom: 12px; }
 .s-hero h1 { color: #fff; margin: 0 0 4px; }
@@ -155,3 +156,19 @@ body.ada-actionbar .wa-float, body.tanpa-wa .wa-float { display: none; }
 .bintang-pilih button[aria-pressed="true"] { color: #F59E0B; border-color: #FCD34D; background: #FFFBEB; }
 .purata { display: flex; align-items: baseline; gap: 8px; }
 .purata .num { font-size: 2rem; }
+
+/* Fasa 9: bayaran deposit, QR, resit, lupa Ref ID */
+.bayar .bank { border: 1px solid var(--border); border-radius: 12px; padding: 4px 12px; }
+.bank-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.bank-row:last-child { border-bottom: 0; }
+.bank-row .caption { grid-column: 1 / -1; }
+.bank-row b { overflow-wrap: anywhere; }
+.qr-box { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.qr-img { width: 100%; max-width: 260px; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 8px; }
+.resit-pratonton { display: block; max-width: 160px; max-height: 200px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 8px; }
+.btn.disabled { opacity: .55; pointer-events: none; }
+.lupa summary { cursor: pointer; font-weight: 600; color: var(--brand); min-height: 32px; display: flex; align-items: center; }
+.lupa[open] summary { margin-bottom: 12px; }
+.cari-senarai { list-style: none; margin: 0; padding: 0; }
+.cari-senarai li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.cari-senarai li:last-child { border-bottom: 0; }

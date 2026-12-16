@@ -15,6 +15,7 @@ body.admin main { padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
 .bk.cancel { opacity: .65; }
 .bk .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .bk .slot { font-weight: 700; }
+.bk .bilik-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600; background: var(--brand-soft); color: var(--brand-dark); }
 .bk .nama { font-weight: 600; margin-top: 6px; }
 .bk .meta { font-size: .85rem; color: var(--muted); margin-top: 4px; }
 .bk .acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; }

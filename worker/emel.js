@@ -30,6 +30,7 @@ function baris(rec) {
     ['Nama', rec.nama],
     ['Tarikh', fmtTarikh(rec.tarikh)],
     ['Slot', rec.slot_label],
+    ...(rec.bilik_nama ? [['Bilik', rec.bilik_nama]] : []),
     ['Pax', pax],
     ...(rec.addon ? [['Add-on', rec.addon]] : []),
     ['Jumlah', rm(rec.jumlah)]
@@ -112,7 +113,7 @@ export function emelPelangganTempahan({ rec, studio, bayaran, tamatJam, statusUr
 
 export function emelPemilikTempahan({ rec, studio, dashUrl }) {
   return {
-    subject: `Tempahan baharu ${rec.ref}: ${fmtTarikh(rec.tarikh)}, ${rec.slot_label}`,
+    subject: `Tempahan baharu ${rec.ref}: ${fmtTarikh(rec.tarikh)}, ${rec.slot_label}${rec.bilik_nama ? ' (' + rec.bilik_nama + ')' : ''}`,
     ...render({ tajuk: 'Tempahan baharu', perenggan: [`Telefon pelanggan: ${rec.telefon}`, `Emel pelanggan: ${rec.emel}`], jadual: baris(rec), butang: { teks: 'Buka dashboard', url: dashUrl } }, studio)
   };
 }

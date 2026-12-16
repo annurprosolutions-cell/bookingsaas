@@ -8,7 +8,7 @@ import {
 import { diffDays } from '../js/core/dates.js';
 
 test('tab dan header mengikut BSD seksyen 4 (kontrak dengan kod)', () => {
-  assert.deepEqual(TABS, ['Info', 'Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Tempahan', 'Review', 'Log']);
+  assert.deepEqual(TABS, ['Info', 'Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Tempahan', 'Review', 'Log', 'Bilik']);
   assert.deepEqual(HEADERS.Slot, ['slot_id', 'label', 'kumpulan', 'susunan', 'aktif', 'kapasiti']);
   assert.deepEqual(HEADERS.Addon, ['addon_id', 'nama', 'harga', 'aktif', 'susunan']);
   assert.deepEqual(HEADERS.Banner, ['id', 'url', 'susunan', 'aktif']);
@@ -17,10 +17,10 @@ test('tab dan header mengikut BSD seksyen 4 (kontrak dengan kod)', () => {
   assert.deepEqual(HEADERS.TarikhTutup, ['tarikh', 'sebab']);
   assert.deepEqual(HEADERS.Review, ['id', 'dicipta_pada', 'tarikh', 'nama', 'bintang', 'komen', 'status']);
   assert.deepEqual(HEADERS.Log, ['masa', 'pelaku', 'tindakan', 'sasaran', 'butiran']);
-  assert.equal(HEADERS.Tempahan.length, 24);
+  assert.equal(HEADERS.Tempahan.length, 26);
   assert.equal(HEADERS.Tempahan[0], 'ref');
   assert.equal(HEADERS.Tempahan[19], 'dikemas_kini_oleh');
-  assert.equal(HEADERS.Tempahan.join(','), 'ref,dicipta_pada,nama,telefon,emel,tarikh,slot_ids,slot_label,bil_slot,dewasa,kanak,addon,harga_slot,harga_addon,jumlah,status,catatan,persetujuan_pdpa,dikemas_kini_pada,dikemas_kini_oleh,maklumat_tambahan,resit_url,resit_pada,resit_bil');
+  assert.equal(HEADERS.Tempahan.join(','), 'ref,dicipta_pada,nama,telefon,emel,tarikh,slot_ids,slot_label,bil_slot,dewasa,kanak,addon,harga_slot,harga_addon,jumlah,status,catatan,persetujuan_pdpa,dikemas_kini_pada,dikemas_kini_oleh,maklumat_tambahan,resit_url,resit_pada,resit_bil,bilik_id,bilik_nama');
   for (const t of TABS) assert.ok(HEADERS[t], t);
 });
 
@@ -40,10 +40,10 @@ test('templat Raya: 26 slot ikut Wakanda (BSD 6.3)', () => {
   assert.deepEqual(seedSlots('kosong'), []);
 });
 
-test('seed add-on contoh: Frame RM30 tidak aktif; Info ada skema=2', () => {
+test('seed add-on contoh: Frame RM30 tidak aktif; Info ada skema=3', () => {
   assert.deepEqual(seedAddon(), [{ addon_id: 'A01', nama: 'Frame', harga: 30, aktif: false, susunan: 1 }]);
   const info = infoRows('2027-01-01T00:00:00+08:00');
-  assert.deepEqual(info[0], ['skema', '2']);
+  assert.deepEqual(info[0], ['skema', '3']);
   assert.equal(info.find((r) => r[0] === 'platform')[1], 'Annur Booking');
   assert.equal(sheetTitle('Wakanda Studio'), 'Annur Booking - Wakanda Studio (JANGAN PADAM)');
 });
@@ -74,12 +74,12 @@ const tempahan = {
   tarikh: '2027-03-05', slot_ids: 'S01, S02', slot_label: '09:00 AM, 09:20 AM', bil_slot: 2, dewasa: 2, kanak: 1,
   addon: 'Frame (+RM30)', harga_slot: 160, harga_addon: 30, jumlah: 190, status: 'PENDING', catatan: '@catat',
   persetujuan_pdpa: 'TRUE 2027-03-01T10:00:00+08:00', dikemas_kini_pada: '2027-03-01T10:00:00+08:00', dikemas_kini_oleh: 'pelanggan',
-  maklumat_tambahan: 'Alamat: Lot 1', resit_url: '', resit_pada: '', resit_bil: 0
+  maklumat_tambahan: 'Alamat: Lot 1', resit_url: '', resit_pada: '', resit_bil: 0, bilik_id: 'R01', bilik_nama: 'Tradisional'
 };
 
 test('baris Tempahan: dalam susunan header, formula diescape, nombor kekal nombor', () => {
   const row = objectToRow('Tempahan', tempahan);
-  assert.equal(row.length, 24);
+  assert.equal(row.length, 26);
   assert.equal(row[0], 'AB-ABC234');
   assert.equal(row[2], "'=cmd|calc");
   assert.equal(row[8], 2);

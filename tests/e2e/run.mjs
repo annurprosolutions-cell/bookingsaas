@@ -173,6 +173,48 @@ await kes('Piksel iklan: ID diisi di dashboard, halaman studio hantar acara (tan
   await page.getByText(/menggunakan piksel iklan/).waitFor({ timeout: 5000 });
 });
 
+await kes('Bilik studio: pemilik tambah 2 bilik, pelanggan pilih bilik selepas slot', async () => {
+  await page.goto(BASE + '/app/#/tetapan');
+  await page.locator('summary', { hasText: 'Bilik / tema studio' }).click();
+  const sek = page.locator('details', { has: page.locator('summary', { hasText: 'Bilik / tema studio' }) });
+  for (const [nama, tema] of [['Bilik Klasik', 'Klasik'], ['Bilik Moden', 'Moden']]) {
+    await sek.getByRole('button', { name: 'Tambah bilik' }).click();
+    await sek.getByLabel(/^Nama bilik/).last().fill(nama);
+    await sek.getByLabel(/^Tema bilik/).last().fill(tema);
+  }
+  await sek.getByRole('button', { name: 'Simpan' }).click();
+  await page.getByText('Bilik / tema studio: disimpan').waitFor({ timeout: 5000 });
+  await page.goto(BASE + '/studioe2e#/');
+  await page.getByRole('heading', { name: 'Bilik dan tema' }).waitFor({ timeout: 8000 });
+  await page.goto(BASE + '/studioe2e#/memo');
+  await page.getByRole('link', { name: /Saya Faham/ }).click();
+  await pilihEsok();
+  await page.getByRole('link', { name: 'Seterusnya' }).click();
+  await page.getByRole('button', { name: /^09:20 AM/ }).click();
+  await page.getByRole('link', { name: 'Seterusnya' }).click();
+  await page.getByRole('heading', { name: 'Pilih bilik' }).waitFor({ timeout: 5000 });
+  await page.getByText('Langkah 3 dari 4').waitFor();
+  await page.locator('.bilik-kad', { hasText: 'Bilik Moden' }).getByRole('button', { name: 'Pilih bilik ini' }).click();
+  await page.getByRole('link', { name: 'Seterusnya' }).click();
+  await isi('p-nama', 'Pelanggan Bilik');
+  await isi('p-telefon', '0129998888');
+  await isi('p-emel', 'bilik@contoh.my');
+  await page.check('#p-pdpa');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Sahkan Tempahan' }).click();
+  await page.locator('.ref').waitFor({ timeout: 10000 });
+  await page.locator('.ringkas', { hasText: 'Bilik Moden' }).waitFor();
+  // Bilik Moden pada 09:20 kini penuh, Bilik Klasik masih boleh
+  await page.goto(BASE + '/studioe2e#/memo');
+  await page.getByRole('link', { name: /Saya Faham/ }).click();
+  await pilihEsok();
+  await page.getByRole('link', { name: 'Seterusnya' }).click();
+  await page.getByRole('button', { name: /^09:20 AM/ }).click();
+  await page.getByRole('link', { name: 'Seterusnya' }).click();
+  await page.locator('.bilik-kad', { hasText: 'Bilik Moden' }).getByRole('button', { name: 'Penuh untuk slot ini' }).waitFor({ timeout: 5000 });
+  assert.equal(await page.locator('.bilik-kad', { hasText: 'Bilik Klasik' }).getByRole('button', { name: 'Pilih bilik ini' }).isEnabled(), true);
+});
+
 await kes('Mod demo dibuka tanpa Google', async () => {
   await page.goto(BASE + '/?demo');
   await page.waitForURL(/\/demo\/$/);

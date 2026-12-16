@@ -286,7 +286,7 @@ test('migrasi: Sheet lama tanpa lajur Fasa 9 -> lajur ditambah di hujung, tempah
   const b = await book(s, {}, NOW + 2 * MIN);
   assert.equal(b.status, 200, JSON.stringify(b.j));
   const baru = s.sheet('Tempahan')[0];
-  assert.deepEqual(baru.slice(-4), ['maklumat_tambahan', 'resit_url', 'resit_pada', 'resit_bil']);
+  assert.deepEqual(baru.slice(-6), ['maklumat_tambahan', 'resit_url', 'resit_pada', 'resit_bil', 'bilik_id', 'bilik_nama']);
   const r = await pub(s, 'resit', { ref: b.j.ref, telefon: baik.telefon, gambar: jpegUrl }, NOW + 3 * MIN);
   assert.equal(r.status, 200, JSON.stringify(r.j));
   assert.match(row(s, b.j.ref)[baru.indexOf('resit_url')], /^https:\/\/drive\.google\.com/);

@@ -8,7 +8,8 @@ export const ICONS = [
   'arrow-left', 'arrow-right', 'arrows-clockwise', 'calendar-blank', 'caret-down', 'caret-left', 'caret-right', 'chat-circle',
   'check', 'check-circle', 'clock', 'copy', 'download-simple', 'envelope', 'eye', 'gear', 'google-logo', 'house', 'image',
   'info', 'link', 'list', 'lock', 'map-pin', 'minus', 'money', 'palette', 'pencil-simple', 'phone', 'plus', 'share-network',
-  'sign-out', 'star', 'storefront', 'table', 'ticket', 'trash', 'user', 'users', 'warning', 'warning-circle', 'whatsapp-logo', 'x'
+  'sign-out', 'star', 'storefront', 'table', 'ticket', 'trash', 'user', 'users', 'warning', 'warning-circle', 'whatsapp-logo', 'x',
+  'door-open', 'sparkle', 'key', 'megaphone', 'squares-four', 'camera', 'users-three'
 ];
 
 const dir = process.argv[2];

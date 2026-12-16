@@ -117,7 +117,7 @@ export function viewTempahan(el, ctx) {
       return;
     }
     clear(list, rows.map((b) => h('div', { class: 'bk' + (b.status === 'CANCEL' ? ' cancel' : '') },
-      h('div', { class: 'top' }, h('span', { class: 'slot' }, b.slot_label), badge(b.status)),
+      h('div', { class: 'top' }, h('span', { class: 'slot' }, b.slot_label, b.bilik_nama ? h('span', { class: 'bilik-tag' }, b.bilik_nama) : null), badge(b.status)),
       h('div', { class: 'nama' }, b.nama),
       h('div', { class: 'meta' },
         h('a', { class: 'tel', href: 'tel:+' + b.telefon }, '+' + b.telefon), ' · ',
@@ -217,7 +217,7 @@ export function viewSenarai(el, ctx) {
         h('td', {}, b.nama),
         h('td', {}, pax(b)),
         h('td', {}, h('a', { href: waLink(b.telefon), target: '_blank', rel: 'noopener' }, '+' + b.telefon)),
-        h('td', {}, b.slot_label),
+        h('td', {}, b.slot_label, b.bilik_nama ? h('div', { class: 'mini' }, b.bilik_nama) : null),
         h('td', { class: 'num' }, formatRM(b.jumlah)),
         h('td', {}, statusSelect(ctx, b, load)),
         h('td', {}, pautanResit(b), butangSahkan(ctx, b, load)),
@@ -241,6 +241,21 @@ function editModal(ctx, b, _slots, after) {
   const f = { ...asal };
   const out = h('div', {});
   const grid = h('div', { class: 'slot-grid' });
+  const bilikBox = h('div', {});
+  let dataSlot = null;
+  // Bilik (jika studio ada bilik): pilihan ditanda "penuh" jika tidak kosong untuk semua slot dipilih
+  const renderBilik = () => {
+    const senarai = (dataSlot && dataSlot.bilik) || [];
+    if (!senarai.length && !f.bilik_id) return clear(bilikBox);
+    const pilih = dataSlot ? dataSlot.slots.filter((s) => f.slot_ids.includes(s.slot_id)) : [];
+    const kosong = (id) => pilih.length > 0 && pilih.every((s) => !s.bilik || s.bilik.includes(id));
+    const sel = h('select', { id: 'e-bilik' },
+      h('option', { value: '' }, '(tiada bilik)'),
+      senarai.filter((x) => x.aktif || x.bilik_id === f.bilik_id).map((x) => h('option', { value: x.bilik_id, selected: x.bilik_id === f.bilik_id },
+        x.nama + (x.aktif ? '' : ' (tidak aktif)') + (x.bilik_id !== asal.bilik_id && !kosong(x.bilik_id) ? ' (penuh)' : ''))));
+    sel.addEventListener('change', () => { f.bilik_id = sel.value; });
+    clear(bilikBox, h('div', { class: 'field' }, h('label', { for: 'e-bilik' }, 'Bilik'), sel));
+  };
   const input = (key, label, attrs = {}) => {
     const el = attrs.multiline ? h('textarea', { id: 'e-' + key, maxlength: attrs.max }) : h('input', { id: 'e-' + key, type: attrs.type || 'text', inputmode: attrs.inputmode, maxlength: attrs.max });
     el.value = f[key] ?? '';
@@ -262,12 +277,15 @@ function editModal(ctx, b, _slots, after) {
       clear(grid, h('p', { class: 'err' }, r.data.mesej || 'Gagal memuatkan slot.'));
       return;
     }
+    dataSlot = r.data;
+    renderBilik();
     clear(grid, r.data.slots.map((s) => {
       const pilih = f.slot_ids.includes(s.slot_id);
       const btn = h('button', { type: 'button', 'aria-pressed': String(pilih), disabled: s.penuh && !pilih, title: s.aktif ? '' : 'Slot tidak aktif' }, s.label, s.penuh && !pilih ? h('small', {}, 'Penuh') : !s.aktif ? h('small', {}, 'Tidak aktif') : null);
       btn.addEventListener('click', () => {
         f.slot_ids = f.slot_ids.includes(s.slot_id) ? f.slot_ids.filter((x) => x !== s.slot_id) : [...f.slot_ids, s.slot_id];
         btn.setAttribute('aria-pressed', String(f.slot_ids.includes(s.slot_id)));
+        renderBilik();
       });
       return btn;
     }));
@@ -287,6 +305,7 @@ function editModal(ctx, b, _slots, after) {
     input('emel', 'Emel', { type: 'email', max: 254 }),
     h('div', { class: 'field' }, h('label', { for: 'e-tarikh' }, 'Tarikh'), dateIn),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Slot'), grid, h('div', { class: 'hint' }, 'Harga slot dikira semula jika tarikh atau slot berubah. Add-on kekal.')),
+    bilikBox,
     h('div', { class: 'field' }, h('label', { for: 'e-status' }, 'Status'), stSel),
     input('catatan', 'Catatan', { multiline: true, max: 200 }),
     out,
@@ -295,7 +314,7 @@ function editModal(ctx, b, _slots, after) {
 
   save.addEventListener('click', async () => {
     const changes = {};
-    for (const k of ['nama', 'telefon', 'emel', 'catatan', 'status', 'tarikh']) if (String(f[k] ?? '') !== String(asal[k] ?? '')) changes[k] = f[k];
+    for (const k of ['nama', 'telefon', 'emel', 'catatan', 'status', 'tarikh', 'bilik_id']) if (String(f[k] ?? '') !== String(asal[k] ?? '')) changes[k] = f[k];
     if (f.slot_ids.join(',') !== asal.slot_ids.join(',')) changes.slot_ids = f.slot_ids;
     if (changes.slot_ids && !changes.slot_ids.length) {
       clear(out, ctx.notice('warning', 'Pilih sekurang-kurangnya satu slot.'));

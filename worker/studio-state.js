@@ -17,14 +17,16 @@ import { withGoogle } from './registry.js';
 import { parseTable, tetapanFromRows, objectToRow, publicTetapan, paymentInfo, HEADERS } from '../js/core/sheet-schema.js';
 import { tamatPadaMs, isExpired, isoMalaysia } from '../js/core/deposit.js';
 import { PIKSEL_KEYS, pikselAktif } from '../js/core/piksel.js';
-import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan, checkStatusChange, slotIdList, kapasitiSlot } from '../js/core/availability.js';
+import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan, checkStatusChange, slotIdList, kapasitiSlot, bilikAktif, keadaanBilik } from '../js/core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen, fromSen } from '../js/core/pricing.js';
 import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput, parseSoalan, validateJawapan } from '../js/core/validate.js';
 import { isValidDate } from '../js/core/dates.js';
 
 export const CONFIG_TTL_MS = 60 * 1000;
 export const INDEX_TTL_MS = 5 * 60 * 1000;
-const CONFIG_TABS = ['Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Review'];
+const CONFIG_TABS = ['Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Review', 'Bilik'];
+// Tab pilihan: Sheet lama (sebelum skema 3) tiada tab ini. Dicipta bila pemilik menyimpan bilik pertama.
+const TAB_PILIHAN = ['Bilik'];
 const WAJIB_TEMPAHAN = ['ref', 'tarikh', 'slot_ids', 'status', 'telefon'];
 
 // Had kadar (per hash IP harian, per studio)
@@ -76,6 +78,7 @@ export class StudioState {
     this.byRef = new Map();
     this.limits = new Map();
     this.hmacKey = null;
+    this.tiadaTab = new Set();
   }
 
   deps() {
@@ -83,7 +86,10 @@ export class StudioState {
   }
 
   invalidate({ config = true, index = true } = {}) {
-    if (config) this.cfg = null;
+    if (config) {
+      this.cfg = null;
+      this.tiadaTab.clear();
+    }
     if (index) this.idxStale = true;
   }
 
@@ -119,6 +125,8 @@ export class StudioState {
       tarikh: r.tarikh,
       slot_ids: r.slot_ids,
       slot_label: r.slot_label,
+      bilik_id: r.bilik_id || '',
+      bilik_nama: r.bilik_nama || '',
       bil_slot: r.bil_slot,
       dewasa: r.dewasa,
       kanak: r.kanak,
@@ -182,10 +190,21 @@ export class StudioState {
     const needCfg = config && (!this.cfg || now - this.cfgAt > CONFIG_TTL_MS);
     const needIdx = index && (!this.idx || this.idxStale || now - this.idxAt > INDEX_TTL_MS);
     if (!needCfg && !needIdx) return;
-    const tabs = [...(needCfg ? CONFIG_TABS : []), ...(needIdx ? ['Tempahan'] : [])];
-    const r = await withGoogle(this.env, this.deps(), tenant, (access) =>
+    let tabs = [...(needCfg ? CONFIG_TABS.filter((t) => !this.tiadaTab.has(t)) : []), ...(needIdx ? ['Tempahan'] : [])];
+    const baca = () => withGoogle(this.env, this.deps(), tenant, (access) =>
       valuesBatchGet(this.fetch, access, tenant.sheetId, tabs.map((t) => a1(t, 'A:AZ')))
     );
+    let r;
+    try {
+      r = await baca();
+    } catch (e) {
+      // 400 "Unable to parse range": tab pilihan belum wujud dalam Sheet lama. Cuba sekali lagi tanpanya.
+      const pilihan = tabs.filter((t) => TAB_PILIHAN.includes(t));
+      if (!(e instanceof GoogleError) || e.status !== 400 || !pilihan.length) throw e;
+      pilihan.forEach((t) => this.tiadaTab.add(t));
+      tabs = tabs.filter((t) => !pilihan.includes(t));
+      r = await baca();
+    }
     const vals = {};
     (r.valueRanges || []).forEach((vr, i) => (vals[tabs[i]] = vr.values || []));
 
@@ -198,6 +217,8 @@ export class StudioState {
         addons: t('Addon').filter((a) => a.addon_id && a.nama),
         hariSpecial: t('HariSpecial').filter((h) => isValidDate(h.tarikh)),
         tarikhTutup: t('TarikhTutup').filter((h) => isValidDate(h.tarikh)),
+        // Bilik: gambar disemak semula (Sheet boleh disunting terus)
+        bilik: t('Bilik').filter((b) => b.bilik_id && b.nama).map((b) => ({ ...b, gambar_url: isHttpsUrl(b.gambar_url) ? b.gambar_url : '' })),
         // Review awam: LULUS sahaja, tanpa id dalaman (BSD 5)
         reviews: t('Review')
           .filter((r) => r.status === 'LULUS' && r.bintang >= 1 && r.bintang <= 5)
@@ -250,6 +271,7 @@ export class StudioState {
         hari_special: c.hariSpecial.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, label: h.label || '' })),
         tarikh_tutup: c.tarikhTutup.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, sebab: h.sebab || '' })),
         ada_slot: c.slots.some((s) => s.aktif),
+        bilik: bilikAktif(c.bilik).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema || '', keterangan: b.keterangan || '', gambar_url: b.gambar_url || '' })),
         soalan: parseSoalan(c.settings.soalan_tambahan).map((q) => ({ id: q.id, label: q.label, jenis: q.jenis, wajib: q.wajib, addon_ids: q.addon_ids })),
         ada_qr: !!c.settings.qr_fail,
         reviews: {
@@ -269,7 +291,7 @@ export class StudioState {
       const c = this.cfg;
       const tutup = c.tarikhTutup.find((t) => t.tarikh === date);
       const harga = pricePerSlot(date, c.settings, c.hariSpecial);
-      const avail = slotAvailability(date, c.slots, this.idx);
+      const avail = slotAvailability(date, c.slots, this.idx, c.bilik);
       return {
         tarikh: date,
         lampau: date < today,
@@ -278,7 +300,7 @@ export class StudioState {
         harga_seslot: harga,
         sesi: groupByKumpulan(avail).map((g) => ({
           kumpulan: g.kumpulan,
-          slots: g.slots.map((s) => ({ slot_id: s.slot_id, label: s.label, tinggal: s.tinggal, penuh: s.penuh }))
+          slots: g.slots.map((s) => ({ slot_id: s.slot_id, label: s.label, tinggal: s.tinggal, penuh: s.penuh, ...(s.bilik ? { bilik: s.bilik } : {}) }))
         }))
       };
     });
@@ -317,7 +339,23 @@ export class StudioState {
         return { status: 503, ok: false, kod: harga.kod, mesej: 'Tempahan tidak dapat diterima buat masa ini. Sila hubungi studio.' };
       }
 
-      const cap = checkCapacity(this.idx, { tarikh: val.tarikh, slotIds: harga.slot_ids }, c.slots);
+      // Bilik: wajib bila studio ada bilik aktif; diabaikan bila tiada
+      const aktifBilik = bilikAktif(c.bilik);
+      const bilik = aktifBilik.length ? c.bilik.find((b) => b.bilik_id === val.bilik_id) : null;
+      if (aktifBilik.length && !this.headers.includes('bilik_id')) {
+        return { status: 503, ok: false, kod: 'sheet-rosak', mesej: 'Tempahan tidak dapat diterima buat masa ini. Sila hubungi studio.' };
+      }
+      const cap = checkCapacity(this.idx, { tarikh: val.tarikh, slotIds: harga.slot_ids, bilikId: aktifBilik.length ? val.bilik_id : '' }, c.slots, { bilik: c.bilik, wajibBilik: true });
+      if (cap.kod_bilik) {
+        return cap.kod_bilik === 'wajib'
+          ? { status: 400, ok: false, kod: 'tidak-sah', mesej: 'Sila pilih bilik studio.', errors: { bilik_id: 'Sila pilih bilik studio.' } }
+          : { status: 409, ok: false, kod: 'bilik-tiada', mesej: 'Bilik yang dipilih tidak lagi tersedia. Sila pilih bilik lain.' };
+      }
+      if (!cap.ok && bilik) {
+        const ids = cap.conflicts.map((x) => x.slot_id);
+        const labels = ids.map((id) => (c.slots.find((x) => x.slot_id === id) || {}).label || id);
+        return { status: 409, ok: false, kod: 'bilik-diambil', bilik_id: bilik.bilik_id, slot_ids: ids, mesej: `${bilik.nama} baru diambil orang lain untuk slot ${labels.join(', ')}. Sila pilih bilik atau slot lain.` };
+      }
       if (!cap.ok) {
         const ids = cap.conflicts.map((x) => x.slot_id);
         const labels = ids.map((id) => (c.slots.find((x) => x.slot_id === id) || {}).label || id);
@@ -348,7 +386,9 @@ export class StudioState {
         maklumat_tambahan: jw.teks,
         resit_url: '',
         resit_pada: '',
-        resit_bil: 0
+        resit_bil: 0,
+        bilik_id: bilik ? bilik.bilik_id : '',
+        bilik_nama: bilik ? bilik.nama : ''
       };
       const row = objectToRow('Tempahan', rec, this.headers);
       try {
@@ -371,7 +411,7 @@ export class StudioState {
         tempahan: {
           tarikh: rec.tarikh, slot_label: rec.slot_label, bil_slot: rec.bil_slot, dewasa: rec.dewasa, kanak: rec.kanak,
           addon: rec.addon, harga_slot: rec.harga_slot, harga_addon: rec.harga_addon, jumlah: rec.jumlah,
-          jenis_hari: harga.jenis_hari, status: rec.status, maklumat_tambahan: rec.maklumat_tambahan
+          jenis_hari: harga.jenis_hari, status: rec.status, maklumat_tambahan: rec.maklumat_tambahan, bilik_nama: rec.bilik_nama
         },
         // Butiran bayaran hanya didedahkan SELEPAS tempahan dibuat (BSD 5)
         bayaran: { ...bayaran, tamat_pada: tamat ? isoMalaysia(tamat) : null },
@@ -401,7 +441,7 @@ export class StudioState {
     const tamat = tamatPadaMs(e, s);
     return {
       tempahan: {
-        ref, tarikh: e.tarikh, slot_label: e.slot_label, bil_slot: e.bil_slot, dewasa: e.dewasa, kanak: e.kanak, jumlah: e.jumlah, status: e.status,
+        ref, tarikh: e.tarikh, slot_label: e.slot_label, ...(e.bilik_nama ? { bilik_nama: e.bilik_nama } : {}), bil_slot: e.bil_slot, dewasa: e.dewasa, kanak: e.kanak, jumlah: e.jumlah, status: e.status,
         resit: !!e.resit_pada, resit_bil: e.resit_bil || 0, tamat_pada: tamat ? isoMalaysia(tamat) : null,
         tamat_tempoh: e.status === 'CANCEL' && e.dikemas_kini_oleh === 'sistem'
       },
@@ -419,7 +459,7 @@ export class StudioState {
       const h = await this.phoneHash(telefon);
       const jumpa = [...this.byRef.entries()].filter(([, e]) => e.h === h && e.tarikh === tarikh).slice(0, 10);
       if (!jumpa.length) return { status: 404, ok: false, kod: 'tiada', mesej: 'Tiada tempahan sepadan. Semak nombor telefon dan tarikh tempahan.' };
-      return { status: 200, ok: true, tempahan: jumpa.map(([ref, e]) => ({ ref, tarikh: e.tarikh, slot_label: e.slot_label, status: e.status })) };
+      return { status: 200, ok: true, tempahan: jumpa.map(([ref, e]) => ({ ref, tarikh: e.tarikh, slot_label: e.slot_label, ...(e.bilik_nama ? { bilik_nama: e.bilik_nama } : {}), status: e.status })) };
     });
   }
 
@@ -488,19 +528,27 @@ export class StudioState {
 // ---------------------------------------------------------------------------------------------
 // Admin (Fasa 4) dan review awam. Semua melalui mutex yang sama dengan tempahan awam.
 // ---------------------------------------------------------------------------------------------
-const EDIT_FIELDS = ['nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'status', 'catatan'];
+const EDIT_FIELDS = ['nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'status', 'catatan', 'bilik_id'];
 
 StudioState.prototype.adminSlots = function (tenant, { tarikh, ref }) {
   return this.lock(async () => {
     await this.ensure(tenant, { config: true, index: true });
     const e = ref ? this.byRef.get(ref) : null;
     const ownSlots = new Set(e && e.tarikh === tarikh && e.status !== 'CANCEL' ? slotIdList(e.slot_ids) : []);
+    const pool = bilikAktif(this.cfg.bilik);
+    const own = e && e.tarikh === tarikh ? { ...e, tarikh } : null;
     const slots = this.cfg.slots.slice().sort(byOrder).map((x) => {
+      if (pool.length) {
+        // Mod bilik: senarai bilik yang masih boleh diambil (tempahan sendiri dikecualikan)
+        const k = keadaanBilik(this.idx, tarikh, x.slot_id, pool, own);
+        return { slot_id: x.slot_id, label: x.label, kumpulan: x.kumpulan, aktif: x.aktif, kapasiti: pool.length, terisi: pool.length - k.tinggal, penuh: k.tinggal === 0, bilik: k.bebas };
+      }
       const terisi = this.idx.count(tarikh, x.slot_id) - (ownSlots.has(x.slot_id) ? 1 : 0);
       const kap = kapasitiSlot(x);
       return { slot_id: x.slot_id, label: x.label, kumpulan: x.kumpulan, aktif: x.aktif, kapasiti: kap, terisi, penuh: terisi >= kap };
     });
-    return { status: 200, ok: true, tarikh, slots };
+    const bilik = (this.cfg.bilik || []).slice().sort(byOrder).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, aktif: b.aktif }));
+    return { status: 200, ok: true, tarikh, slots, bilik };
   });
 };
 
@@ -552,28 +600,40 @@ StudioState.prototype.adminUpdate = function (tenant, { ref, changes, today, now
       else if (!ids.every((id) => c.slots.some((x) => x.slot_id === id))) errors.slot_ids = 'Slot tidak wujud.';
       else slotIds = ids;
     }
+    if ('bilik_id' in ch) {
+      const v = typeof ch.bilik_id === 'string' ? ch.bilik_id.trim() : '';
+      const b = v ? (c.bilik || []).find((x) => x.bilik_id === v) : null;
+      if (v && !b) errors.bilik_id = 'Bilik tidak wujud.';
+      else if (v && !this.headers.includes('bilik_id')) errors.bilik_id = 'Sheet belum ada lajur bilik_id.';
+      else {
+        next.bilik_id = v;
+        next.bilik_nama = b ? b.nama : '';
+      }
+    }
     if (Object.keys(errors).length) return { status: 400, ok: false, kod: 'tidak-sah', mesej: 'Sila semak maklumat yang ditanda.', errors };
 
     const order = (id) => (c.slots.find((x) => x.slot_id === id) || {}).susunan ?? 999;
     slotIds.sort((a, b) => order(a) - order(b));
     const ubahSlot = next.tarikh !== old.tarikh || slotIds.join(',') !== slotIdList(old.slot_ids).join(',');
+    const ubahBilik = String(next.bilik_id || '') !== String(old.bilik_id || '');
+    if ((ubahSlot || ubahBilik) && next.status !== 'CANCEL') {
+      const cap = checkCapacity(this.idx, { tarikh: next.tarikh, slotIds, bilikId: next.bilik_id }, c.slots, { exclude: old, allowInactive: true, bilik: c.bilik });
+      if (!cap.ok) {
+        const labels = cap.conflicts.map((x) => (c.slots.find((s) => s.slot_id === x.slot_id) || {}).label || x.slot_id);
+        const bn = next.bilik_nama ? `${next.bilik_nama}: slot` : 'Slot';
+        return { status: 409, ok: false, kod: 'slot-diambil', mesej: `${bn} ${labels.join(', ')} sudah penuh pada tarikh itu.` };
+      }
+    }
     if (ubahSlot) {
       next.slot_ids = slotIds.join(', ');
-      if (next.status !== 'CANCEL') {
-        const cap = checkCapacity(this.idx, { tarikh: next.tarikh, slotIds }, c.slots, { exclude: old, allowInactive: true });
-        if (!cap.ok) {
-          const labels = cap.conflicts.map((x) => (c.slots.find((s) => s.slot_id === x.slot_id) || {}).label || x.slot_id);
-          return { status: 409, ok: false, kod: 'slot-diambil', mesej: `Slot ${labels.join(', ')} sudah penuh pada tarikh itu.` };
-        }
-      }
       // BSD 4: harga dikira ulang bila slot atau tarikh berubah. Add-on dikekalkan seperti semasa tempahan.
       const per = pricePerSlot(next.tarikh, c.settings, c.hariSpecial) ?? 0;
       next.slot_label = slotIds.map((id) => (c.slots.find((x) => x.slot_id === id) || {}).label || id).join(', ');
       next.bil_slot = slotIds.length;
       next.harga_slot = fromSen(toSen(per) * slotIds.length);
       next.jumlah = fromSen(toSen(next.harga_slot) + toSen(next.harga_addon || 0));
-    } else if (old.status === 'CANCEL' && next.status !== 'CANCEL') {
-      const st = checkStatusChange(this.idx, old, next.status, c.slots);
+    } else if (!ubahBilik && old.status === 'CANCEL' && next.status !== 'CANCEL') {
+      const st = checkStatusChange(this.idx, old, next.status, c.slots, c.bilik);
       if (!st.ok) return { status: 409, ok: false, kod: 'slot-diambil', mesej: 'Slot asal tempahan ini sudah diambil orang lain. Tukar tarikh atau slot dahulu.' };
     }
     const diubah = EDIT_FIELDS.filter((k) => String(next[k] ?? '') !== String(old[k] ?? ''));

@@ -205,6 +205,8 @@ export function fakeGoogle(opts = {}) {
       }
       if (rest === '/values:batchGet' && method === 'GET') {
         const ranges = new URL(url).searchParams.getAll('ranges');
+        // Seperti Google sebenar: tab yang tiada -> 400 "Unable to parse range"
+        if (ranges.some((r) => !sh.tabs[parseRange(r).tab])) return gerr(400, 'INVALID_ARGUMENT');
         return res({ spreadsheetId: id, valueRanges: ranges.map((r) => readRange(sh, r) || { range: r }) });
       }
       const cm = /^\/values\/([^:]+):clear$/.exec(rest);

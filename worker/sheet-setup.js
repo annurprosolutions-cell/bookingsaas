@@ -31,7 +31,8 @@ const TEXT_COLUMNS = {
   HariSpecial: ['tarikh'],
   TarikhTutup: ['tarikh'],
   Review: ['tarikh'],
-  Slot: ['slot_id', 'label']
+  Slot: ['slot_id', 'label'],
+  Bilik: ['bilik_id']
 };
 
 const DROPDOWNS = {
@@ -39,7 +40,8 @@ const DROPDOWNS = {
   Review: { status: { values: STATUS_REVIEW, strict: true } },
   Slot: { aktif: { values: ['TRUE', 'FALSE'], strict: true }, kumpulan: { values: ['Pagi', 'Petang', 'Malam'], strict: false } },
   Addon: { aktif: { values: ['TRUE', 'FALSE'], strict: true } },
-  Banner: { aktif: { values: ['TRUE', 'FALSE'], strict: true } }
+  Banner: { aktif: { values: ['TRUE', 'FALSE'], strict: true } },
+  Bilik: { aktif: { values: ['TRUE', 'FALSE'], strict: true } }
 };
 
 const isBlankRow = (r) => !r || r.every((c) => c === '' || c === null || c === undefined);

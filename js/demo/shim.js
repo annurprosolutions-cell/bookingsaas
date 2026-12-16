@@ -3,9 +3,9 @@
 // Aktif di /demo/ (halaman awam) dan /app/?demo (dashboard).
 import { seedSlots, seedTetapan, resolveTetapan, publicTetapan, paymentInfo } from '../core/sheet-schema.js';
 import { tamatPadaMs, isoMalaysia } from '../core/deposit.js';
-import { AvailabilityIndex, slotAvailability, groupByKumpulan, checkCapacity, checkStatusChange, kapasitiSlot, slotIdList } from '../core/availability.js';
+import { AvailabilityIndex, slotAvailability, groupByKumpulan, checkCapacity, checkStatusChange, kapasitiSlot, slotIdList, bilikAktif, keadaanBilik } from '../core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen } from '../core/pricing.js';
-import { validateBookingInput, validateReviewInput, validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, generateRef, normalizePhone, isValidPhone, STATUSES, parseSoalan, validateJawapan, validateCariQuery, isValidRef } from '../core/validate.js';
+import { validateBookingInput, validateReviewInput, validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, validateBilikList, generateRef, normalizePhone, isValidPhone, STATUSES, parseSoalan, validateJawapan, validateCariQuery, isValidRef } from '../core/validate.js';
 import { addDays, isValidDate } from '../core/dates.js';
 
 const aktif = location.pathname.startsWith('/demo') || (location.pathname.startsWith('/app') && new URLSearchParams(location.search).has('demo'));
@@ -46,14 +46,22 @@ function seed() {
     { addon_id: 'A01', nama: 'Frame A4', harga: 30, aktif: true, susunan: 1 },
     { addon_id: 'A02', nama: 'Cetakan tambahan 4R', harga: 10, aktif: true, susunan: 2 }
   ];
-  const mk = (n, tarikh, ids, nama, status, dewasa, kanak) => {
+  // Contoh bilik/tema (ciri pilihan Fasa 10). Gambar kosong = latar gradien warna studio.
+  const bilik = [
+    { bilik_id: 'R01', nama: 'Bilik Tradisional', tema: 'Tradisional', keterangan: 'Latar songket dan pelamin kecil, muat 12 orang', gambar_url: '', aktif: true, susunan: 1 },
+    { bilik_id: 'R02', nama: 'Bilik Moden', tema: 'Moden', keterangan: 'Latar putih minimalis, lampu studio penuh', gambar_url: '', aktif: true, susunan: 2 },
+    { bilik_id: 'R03', nama: 'Taman Raya', tema: 'Taman', keterangan: 'Latar bunga dan pelita, sesuai untuk keluarga besar', gambar_url: '', aktif: true, susunan: 3 }
+  ];
+  const mk = (n, tarikh, ids, nama, status, dewasa, kanak, bid = 'R01') => {
     const h = computeBooking({ tarikh, slotIds: ids, addonIds: [], settings: resolveTetapan(tetapan), slots, addons, hariSpecial: [] });
-    return { ref: 'AB-DEMO' + n, dicipta_pada: iso, nama, telefon: '60120000' + String(n).padStart(3, '0'), emel: '', tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa, kanak, addon: '', harga_slot: h.harga_slot, harga_addon: 0, jumlah: h.jumlah, status, catatan: '', persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'admin', maklumat_tambahan: '', resit_url: '', resit_pada: '', resit_bil: 0 };
+    const b = bilik.find((x) => x.bilik_id === bid);
+    return { ref: 'AB-DEMO' + n, dicipta_pada: iso, nama, telefon: '60120000' + String(n).padStart(3, '0'), emel: '', tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa, kanak, addon: '', harga_slot: h.harga_slot, harga_addon: 0, jumlah: h.jumlah, status, catatan: '', persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'admin', maklumat_tambahan: '', resit_url: '', resit_pada: '', resit_bil: 0, bilik_id: b.bilik_id, bilik_nama: b.nama };
   };
   return {
     tetapan,
     slots,
     addons,
+    bilik,
     banners: [],
     hari_special: [{ tarikh: addDays(today, 3), label: 'Hari Raya (contoh)' }],
     tarikh_tutup: [{ tarikh: addDays(today, 5), sebab: 'Cuti studio (contoh)' }],
@@ -63,14 +71,15 @@ function seed() {
     ],
     tempahan: [
       mk(1, today, ['S02'], 'Contoh Aminah', 'DEPOSIT', 4, 2),
-      mk(2, today, ['S05', 'S06'], 'Contoh Hafiz', 'PENDING', 8, 3),
-      mk(3, today, ['S12'], 'Contoh Siti', 'SELESAI', 3, 0),
-      mk(4, addDays(today, 1), ['S10'], 'Contoh Daniel', 'PENDING', 2, 1)
+      mk(2, today, ['S05', 'S06'], 'Contoh Hafiz', 'PENDING', 8, 3, 'R02'),
+      mk(3, today, ['S12'], 'Contoh Siti', 'SELESAI', 3, 0, 'R03'),
+      mk(4, addDays(today, 1), ['S10'], 'Contoh Daniel', 'PENDING', 2, 1, 'R01'),
+      mk(5, today, ['S02'], 'Contoh Farah', 'DEPOSIT', 5, 1, 'R02')
     ]
   };
 }
 
-const KEY = 'annur_demo_state_v2';
+const KEY = 'annur_demo_state_v3';
 let D;
 function load() {
   try {
@@ -79,6 +88,7 @@ function load() {
     D = null;
   }
   if (!D || !D.tetapan) D = seed();
+  if (!Array.isArray(D.bilik)) D.bilik = [];
 }
 const save = () => {
   try {
@@ -112,7 +122,7 @@ function statusView(t) {
   const tamat = tamatPadaMs(t, s);
   return {
     tempahan: {
-      ref: t.ref, tarikh: t.tarikh, slot_label: t.slot_label, bil_slot: t.bil_slot, dewasa: t.dewasa, kanak: t.kanak, jumlah: t.jumlah, status: t.status,
+      ref: t.ref, tarikh: t.tarikh, slot_label: t.slot_label, ...(t.bilik_nama ? { bilik_nama: t.bilik_nama } : {}), bil_slot: t.bil_slot, dewasa: t.dewasa, kanak: t.kanak, jumlah: t.jumlah, status: t.status,
       resit: !!t.resit_pada, resit_bil: t.resit_bil || 0, tamat_pada: tamat ? isoMalaysia(tamat) : null,
       tamat_tempoh: t.status === 'CANCEL' && t.dikemas_kini_oleh === 'sistem'
     },
@@ -139,6 +149,7 @@ function publicConfig() {
     hari_special: D.hari_special.filter((h) => h.tarikh >= today),
     tarikh_tutup: D.tarikh_tutup.filter((h) => h.tarikh >= today),
     ada_slot: D.slots.some((x) => x.aktif),
+    bilik: bilikAktif(D.bilik).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema || '', keterangan: b.keterangan || '', gambar_url: b.gambar_url || '' })),
     reviews: {
       jumlah: lulus.length,
       purata: lulus.length ? Math.round((lulus.reduce((t, r) => t + r.bintang, 0) / lulus.length) * 10) / 10 : null,
@@ -164,7 +175,7 @@ async function publicApi(op, method, q, body) {
       tutup: tutup ? { sebab: tutup.sebab || '' } : null,
       jenis_hari: isSpecialDate(date, D.hari_special) ? 'special' : 'normal',
       harga_seslot: pricePerSlot(date, s, D.hari_special),
-      sesi: groupByKumpulan(slotAvailability(date, D.slots, idx())).map((g) => ({ kumpulan: g.kumpulan, slots: g.slots.map((x) => ({ slot_id: x.slot_id, label: x.label, tinggal: x.tinggal, penuh: x.penuh })) }))
+      sesi: groupByKumpulan(slotAvailability(date, D.slots, idx(), D.bilik)).map((g) => ({ kumpulan: g.kumpulan, slots: g.slots.map((x) => ({ slot_id: x.slot_id, label: x.label, tinggal: x.tinggal, penuh: x.penuh, ...(x.bilik ? { bilik: x.bilik } : {}) })) }))
     });
   }
   if (op === 'book') {
@@ -177,15 +188,20 @@ async function publicApi(op, method, q, body) {
     if (!jw.ok) return err(400, 'tidak-sah', 'Sila semak maklumat yang ditanda.', { errors: jw.errors });
     const h = computeBooking({ tarikh: val.tarikh, slotIds: val.slot_ids, addonIds: val.addon_ids, settings: s, slots: D.slots, addons: D.addons, hariSpecial: D.hari_special });
     if (!h.ok) return err(409, 'slot-diambil', 'Slot tidak lagi tersedia. Sila pilih slot lain.');
-    const cap = checkCapacity(idx(), { tarikh: val.tarikh, slotIds: h.slot_ids }, D.slots);
+    const aktifBilik = bilikAktif(D.bilik);
+    const bilik = aktifBilik.length ? D.bilik.find((b) => b.bilik_id === val.bilik_id) : null;
+    const cap = checkCapacity(idx(), { tarikh: val.tarikh, slotIds: h.slot_ids, bilikId: aktifBilik.length ? val.bilik_id : '' }, D.slots, { bilik: D.bilik, wajibBilik: true });
+    if (cap.kod_bilik === 'wajib') return err(400, 'tidak-sah', 'Sila pilih bilik studio.', { errors: { bilik_id: 'Sila pilih bilik studio.' } });
+    if (cap.kod_bilik) return err(409, 'bilik-tiada', 'Bilik yang dipilih tidak lagi tersedia. Sila pilih bilik lain.');
+    if (!cap.ok && bilik) return err(409, 'bilik-diambil', `${bilik.nama} baru diambil orang lain. Sila pilih bilik atau slot lain.`, { bilik_id: bilik.bilik_id });
     if (!cap.ok) return err(409, 'slot-diambil', 'Slot baru diambil orang lain. Sila pilih slot lain.', { slot_ids: cap.conflicts.map((x) => x.slot_id) });
-    const rec = { ref: generateRef(new Set(D.tempahan.map((t) => t.ref))), dicipta_pada: iso, nama: val.nama, telefon: val.telefon, emel: val.emel, tarikh: val.tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa: val.dewasa, kanak: val.kanak, addon: h.addon, harga_slot: h.harga_slot, harga_addon: h.harga_addon, jumlah: h.jumlah, status: 'PENDING', catatan: val.catatan, persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'pelanggan', maklumat_tambahan: jw.teks, resit_url: '', resit_pada: '', resit_bil: 0 };
+    const rec = { ref: generateRef(new Set(D.tempahan.map((t) => t.ref))), dicipta_pada: iso, nama: val.nama, telefon: val.telefon, emel: val.emel, tarikh: val.tarikh, slot_ids: h.slot_ids.join(', '), slot_label: h.slot_label, bil_slot: h.bil_slot, dewasa: val.dewasa, kanak: val.kanak, addon: h.addon, harga_slot: h.harga_slot, harga_addon: h.harga_addon, jumlah: h.jumlah, status: 'PENDING', catatan: val.catatan, persetujuan_pdpa: 'TRUE ' + iso, dikemas_kini_pada: iso, dikemas_kini_oleh: 'pelanggan', maklumat_tambahan: jw.teks, resit_url: '', resit_pada: '', resit_bil: 0, bilik_id: bilik ? bilik.bilik_id : '', bilik_nama: bilik ? bilik.nama : '' };
     D.tempahan.push(rec);
     save();
     return res({
       ok: true,
       ref: rec.ref,
-      tempahan: { tarikh: rec.tarikh, slot_label: rec.slot_label, bil_slot: rec.bil_slot, dewasa: rec.dewasa, kanak: rec.kanak, addon: rec.addon, harga_slot: rec.harga_slot, harga_addon: rec.harga_addon, jumlah: rec.jumlah, jenis_hari: h.jenis_hari, status: rec.status, maklumat_tambahan: rec.maklumat_tambahan },
+      tempahan: { tarikh: rec.tarikh, slot_label: rec.slot_label, bil_slot: rec.bil_slot, dewasa: rec.dewasa, kanak: rec.kanak, addon: rec.addon, harga_slot: rec.harga_slot, harga_addon: rec.harga_addon, jumlah: rec.jumlah, jenis_hari: h.jenis_hari, status: rec.status, maklumat_tambahan: rec.maklumat_tambahan, bilik_nama: rec.bilik_nama },
       bayaran: { ...paymentInfo(s), ada_qr: false, tamat_pada: tamatPadaMs(rec, s) ? isoMalaysia(tamatPadaMs(rec, s)) : null }
     });
   }
@@ -201,7 +217,7 @@ async function publicApi(op, method, q, body) {
     if (!v.ok) return err(400, 'tidak-sah', 'Masukkan nombor telefon dan tarikh yang betul.');
     const jumpa = D.tempahan.filter((x) => x.telefon === v.telefon && x.tarikh === v.tarikh).slice(0, 10);
     if (!jumpa.length) return err(404, 'tiada', 'Tiada tempahan sepadan. Semak nombor telefon dan tarikh tempahan.');
-    return res({ ok: true, tempahan: jumpa.map((x) => ({ ref: x.ref, tarikh: x.tarikh, slot_label: x.slot_label, status: x.status })) });
+    return res({ ok: true, tempahan: jumpa.map((x) => ({ ref: x.ref, tarikh: x.tarikh, slot_label: x.slot_label, ...(x.bilik_nama ? { bilik_nama: x.bilik_nama } : {}), status: x.status })) });
   }
   if (op === 'resit') {
     const ref = String(body.ref || '').trim().toUpperCase();
@@ -281,22 +297,29 @@ function updateBooking(ref, ch) {
     if (!isValidDate(ch.tarikh) || (ch.tarikh !== old.tarikh && ch.tarikh < today)) return err(400, 'tidak-sah', 'Sila semak maklumat yang ditanda.', { errors: { tarikh: 'Tarikh tidak sah.' } });
     next.tarikh = ch.tarikh;
   }
+  if ('bilik_id' in ch) {
+    const b = D.bilik.find((x) => x.bilik_id === ch.bilik_id);
+    if (ch.bilik_id && !b) return err(400, 'tidak-sah', 'Bilik tidak wujud.', { errors: { bilik_id: 'Bilik tidak wujud.' } });
+    next.bilik_id = b ? b.bilik_id : '';
+    next.bilik_nama = b ? b.nama : '';
+  }
   let ids = slotIdList(old.slot_ids);
   if (Array.isArray(ch.slot_ids) && ch.slot_ids.length) ids = ch.slot_ids.map(String);
   const ubah = next.tarikh !== old.tarikh || ids.join(',') !== slotIdList(old.slot_ids).join(',');
+  const ubahBilik = String(next.bilik_id || '') !== String(old.bilik_id || '');
+  if ((ubah || ubahBilik) && next.status !== 'CANCEL') {
+    const cap = checkCapacity(idx(old), { tarikh: next.tarikh, slotIds: ids, bilikId: next.bilik_id }, D.slots, { allowInactive: true, bilik: D.bilik });
+    if (!cap.ok) return err(409, 'slot-diambil', 'Slot atau bilik sudah penuh pada tarikh itu.');
+  }
   if (ubah) {
-    if (next.status !== 'CANCEL') {
-      const cap = checkCapacity(idx(old), { tarikh: next.tarikh, slotIds: ids }, D.slots, { allowInactive: true });
-      if (!cap.ok) return err(409, 'slot-diambil', 'Slot sudah penuh pada tarikh itu.');
-    }
     const per = pricePerSlot(next.tarikh, settings(), D.hari_special) ?? 0;
     next.slot_ids = ids.join(', ');
     next.slot_label = ids.map((id) => (D.slots.find((x) => x.slot_id === id) || {}).label || id).join(', ');
     next.bil_slot = ids.length;
     next.harga_slot = fromSen(toSen(per) * ids.length);
     next.jumlah = fromSen(toSen(next.harga_slot) + toSen(next.harga_addon || 0));
-  } else if (old.status === 'CANCEL' && next.status !== 'CANCEL') {
-    if (!checkStatusChange(idx(old), old, next.status, D.slots).ok) return err(409, 'slot-diambil', 'Slot asal tempahan ini sudah diambil orang lain.');
+  } else if (!ubahBilik && old.status === 'CANCEL' && next.status !== 'CANCEL') {
+    if (!checkStatusChange(idx(old), old, next.status, D.slots, D.bilik).ok) return err(409, 'slot-diambil', 'Slot asal tempahan ini sudah diambil orang lain.');
   }
   next.dikemas_kini_pada = iso;
   next.dikemas_kini_oleh = 'admin';
@@ -310,10 +333,16 @@ function adminSlots(q) {
   const own = D.tempahan.find((x) => x.ref === q.get('ref'));
   const ownSet = new Set(own && own.tarikh === tarikh && own.status !== 'CANCEL' ? slotIdList(own.slot_ids) : []);
   const ix = idx();
+  const pool = bilikAktif(D.bilik);
   return res({
     ok: true,
     tarikh,
+    bilik: D.bilik.slice().sort(byOrder).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, aktif: b.aktif })),
     slots: D.slots.slice().sort(byOrder).map((x) => {
+      if (pool.length) {
+        const k = keadaanBilik(ix, tarikh, x.slot_id, pool, own && own.tarikh === tarikh ? own : null);
+        return { slot_id: x.slot_id, label: x.label, kumpulan: x.kumpulan, aktif: x.aktif, kapasiti: pool.length, terisi: pool.length - k.tinggal, penuh: k.tinggal === 0, bilik: k.bebas };
+      }
       const terisi = ix.count(tarikh, x.slot_id) - (ownSet.has(x.slot_id) ? 1 : 0);
       const kap = kapasitiSlot(x);
       return { slot_id: x.slot_id, label: x.label, kumpulan: x.kumpulan, aktif: x.aktif, kapasiti: kap, terisi, penuh: terisi >= kap };
@@ -335,7 +364,8 @@ function putSettings({ bahagian, data }) {
     slots: () => validateSlotList(data, D.slots.map((x) => x.slot_id)),
     addons: () => validateAddonList(data, D.addons.map((x) => x.addon_id)),
     hari_special: () => validateDateList(data, 'label', 40),
-    tarikh_tutup: () => validateDateList(data, 'sebab', 100)
+    tarikh_tutup: () => validateDateList(data, 'sebab', 100),
+    bilik: () => validateBilikList(data, D.bilik.map((x) => x.bilik_id))
   };
   if (!map[bahagian]) return err(400, 'bahagian', 'Bahagian tetapan tidak dikenali.');
   const v = map[bahagian]();
@@ -345,6 +375,12 @@ function putSettings({ bahagian, data }) {
     const dipakai = new Set(D.tempahan.flatMap((x) => slotIdList(x.slot_ids)));
     const hilang = D.slots.map((x) => x.slot_id).filter((id) => !baru.has(id) && dipakai.has(id));
     if (hilang.length) return err(409, 'slot-dipakai', `Slot ${hilang.join(', ')} sudah ada tempahan dan tidak boleh dibuang. Nyahaktifkan slot itu sahaja.`);
+  }
+  if (bahagian === 'bilik') {
+    const baru = new Set(v.value.map((x) => x.bilik_id));
+    const dipakai = new Set(D.tempahan.map((x) => x.bilik_id).filter(Boolean));
+    const hilang = D.bilik.map((x) => x.bilik_id).filter((id) => !baru.has(id) && dipakai.has(id));
+    if (hilang.length) return err(409, 'bilik-dipakai', `Bilik ${hilang.join(', ')} sudah ada tempahan dan tidak boleh dibuang. Nyahaktifkan bilik itu sahaja.`);
   }
   D[bahagian] = v.value;
   save();
@@ -362,7 +398,7 @@ async function adminApi(path, method, q, body) {
   if (path === '/api/admin/slots') return adminSlots(q);
   if (path === '/api/admin/settings' && method === 'GET') {
     const sorted = (l) => l.slice().sort(byOrder);
-    return res({ ok: true, bolehUbah: true, gmail: '', tetapan: settings(), banners: sorted(D.banners), slots: sorted(D.slots), addons: sorted(D.addons), hari_special: D.hari_special.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)), tarikh_tutup: D.tarikh_tutup.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)) });
+    return res({ ok: true, bolehUbah: true, gmail: '', tetapan: settings(), banners: sorted(D.banners), slots: sorted(D.slots), addons: sorted(D.addons), hari_special: D.hari_special.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)), tarikh_tutup: D.tarikh_tutup.slice().sort((a, b) => a.tarikh.localeCompare(b.tarikh)), bilik: sorted(D.bilik) });
   }
   if (path === '/api/admin/settings' && method === 'PUT') return putSettings(body);
   if (path === '/api/admin/reviews' && method === 'GET') return res({ ok: true, reviews: D.reviews });

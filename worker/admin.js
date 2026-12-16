@@ -5,7 +5,7 @@
 import { json, readJson, HttpError, SECURITY_HEADERS } from './lib/http.js';
 import { requireTenant } from './lib/session.js';
 import { withGoogle, getLicence, putTenant } from './registry.js';
-import { valuesBatchGet, valuesGet, valuesUpdate, valuesClear, a1, colLetter } from './lib/google.js';
+import { valuesBatchGet, valuesGet, valuesUpdate, valuesClear, spreadsheetBatchUpdate, a1, colLetter, GoogleError } from './lib/google.js';
 import { appendLog } from './sheet-log.js';
 import { isoMY, todayMY } from './lib/time.js';
 import { licenceStatus, DEFAULT_GRACE_DAYS } from '../js/core/licence.js';
@@ -13,7 +13,7 @@ import {
   parseTable, objectToRow, tetapanFromRows, toCsv, HEADERS, TETAPAN_KEYS, TETAPAN_SPEC, STATUS_REVIEW, sanitizeCell
 } from '../js/core/sheet-schema.js';
 import {
-  validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, STATUSES, normalizeImageUrl
+  validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, validateBilikList, STATUSES, normalizeImageUrl
 } from '../js/core/validate.js';
 import { isValidDate } from '../js/core/dates.js';
 import { slotIdList } from '../js/core/availability.js';
@@ -90,7 +90,7 @@ export async function updateBooking(request, env, d, ref) {
   const { tenant } = await ctx(request, env, d, { write: true });
   const body = await readJson(request, 4096);
   const changes = {};
-  for (const k of ['nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'status', 'catatan']) if (k in body) changes[k] = body[k];
+  for (const k of ['nama', 'telefon', 'emel', 'tarikh', 'slot_ids', 'status', 'catatan', 'bilik_id']) if (k in body) changes[k] = body[k];
   if (!Object.keys(changes).length) throw new HttpError(400, 'tiada-perubahan', 'Tiada perubahan dihantar.');
   const now = d.now();
   const r = await doCall(env, tenant.tid, 'public/admin-update', { tenant, ref, changes, today: todayMY(now), nowIso: isoMY(now) });
@@ -128,12 +128,28 @@ export async function exportCsv(request, env, d) {
 // ---------------------------------------------------------------------------------------------
 // Tetapan (S-08)
 // ---------------------------------------------------------------------------------------------
-const LIST_TABS = ['Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup'];
+const LIST_TABS = ['Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Bilik'];
+
+// Sheet lama (sebelum skema 3) tiada tab Bilik: batchGet gagal 400. Baca semula tanpa tab itu.
+async function batchGetToleran(d, a, sheetId, tabs) {
+  try {
+    return { tabs, r: await valuesBatchGet(d.fetch, a, sheetId, tabs.map((t) => a1(t, 'A:AZ'))) };
+  } catch (e) {
+    if (!(e instanceof GoogleError) || e.status !== 400 || !tabs.includes('Bilik')) throw e;
+    const t2 = tabs.filter((t) => t !== 'Bilik');
+    return { tabs: t2, r: t2.length ? await valuesBatchGet(d.fetch, a, sheetId, t2.map((t) => a1(t, 'A:AZ'))) : { valueRanges: [] }, tiada: true };
+  }
+}
+
+// Cipta tab Bilik (dengan header) jika belum wujud. Tidak menyentuh tab lain.
+async function ciptaTabBilik(d, a, sheetId) {
+  await spreadsheetBatchUpdate(d.fetch, a, sheetId, [{ addSheet: { properties: { title: 'Bilik', gridProperties: { frozenRowCount: 1 } } } }]);
+  await valuesUpdate(d.fetch, a, sheetId, a1('Bilik', 'A1'), [HEADERS.Bilik]);
+}
 
 export async function getSettings(request, env, d) {
   const { tenant, sesi } = await ctx(request, env, d);
-  const tabs = ['Tetapan', ...LIST_TABS];
-  const r = await withGoogle(env, d, tenant, (a) => valuesBatchGet(d.fetch, a, tenant.sheetId, tabs.map((t) => a1(t, 'A:AZ'))));
+  const { tabs, r } = await withGoogle(env, d, tenant, (a) => batchGetToleran(d, a, tenant.sheetId, ['Tetapan', ...LIST_TABS]));
   const v = {};
   (r.valueRanges || []).forEach((x, i) => (v[tabs[i]] = x.values || []));
   const rows = (t) => parseTable(t, v[t]).rows.map(strip);
@@ -147,7 +163,8 @@ export async function getSettings(request, env, d) {
     slots: rows('Slot').filter((x) => x.slot_id).sort(bySusunan),
     addons: rows('Addon').filter((x) => x.addon_id).sort(bySusunan),
     hari_special: rows('HariSpecial').filter((x) => x.tarikh).sort((a, b) => a.tarikh.localeCompare(b.tarikh)),
-    tarikh_tutup: rows('TarikhTutup').filter((x) => x.tarikh).sort((a, b) => a.tarikh.localeCompare(b.tarikh))
+    tarikh_tutup: rows('TarikhTutup').filter((x) => x.tarikh).sort((a, b) => a.tarikh.localeCompare(b.tarikh)),
+    bilik: rows('Bilik').filter((x) => x.bilik_id).sort(bySusunan)
   });
 }
 
@@ -242,6 +259,11 @@ export async function putSettings(request, env, d) {
     const v = validateAddonList(body.data);
     if (!v.ok) return json({ ok: false, kod: 'tidak-sah', mesej: v.errors.join(' '), errors: { addons: v.errors.join(' ') } }, 400);
     tab = 'Addon';
+  } else if (bahagian === 'bilik') {
+    const v = validateBilikList(body.data);
+    if (!v.ok) return json({ ok: false, kod: 'tidak-sah', mesej: v.errors.join(' '), errors: { bilik: v.errors.join(' ') } }, 400);
+    tab = 'Bilik';
+    semakSlot = true; // bilik_id yang sudah dipakai tempahan tidak boleh dibuang (sama seperti slot)
   } else if (bahagian === 'hari_special') {
     const v = validateDateList(body.data, 'label', 40);
     if (!v.ok) return json({ ok: false, kod: 'tidak-sah', mesej: v.errors.join(' '), errors: { hari_special: v.errors.join(' ') } }, 400);
@@ -257,19 +279,26 @@ export async function putSettings(request, env, d) {
   }
 
   const out = await withGoogle(env, d, tenant, async (a) => {
-    const ranges = [a1(tab, 'A:AZ'), ...(semakSlot ? [a1('Tempahan', 'A:AZ')] : [])];
-    const rr = await valuesBatchGet(d.fetch, a, tenant.sheetId, ranges);
+    const ranges = [tab, ...(semakSlot ? ['Tempahan'] : [])];
+    let { r: rr, tiada } = await batchGetToleran(d, a, tenant.sheetId, ranges);
+    if (tiada) {
+      await ciptaTabBilik(d, a, tenant.sheetId);
+      rr = { valueRanges: [{ values: [HEADERS.Bilik] }, ...(rr.valueRanges || [])] };
+    }
     const [vals, vtemp] = (rr.valueRanges || []).map((x) => x.values || []);
-    if (tab === 'Slot' || tab === 'Addon') {
-      const key = tab === 'Slot' ? 'slot_id' : 'addon_id';
+    const VALIDATOR = { Slot: [validateSlotList, 'slot_id'], Addon: [validateAddonList, 'addon_id'], Bilik: [validateBilikList, 'bilik_id'] };
+    if (VALIDATOR[tab]) {
+      const [fn, key] = VALIDATOR[tab];
       const ada = parseTable(tab, vals).rows.map((x) => x[key]).filter(Boolean);
-      objs = (tab === 'Slot' ? validateSlotList : validateAddonList)(body.data, ada).value;
+      objs = fn(body.data, ada).value;
     }
     if (semakSlot) {
-      // BSD 4: slot_id tidak boleh dibuang/diubah selepas ada tempahan menggunakannya. Nyahaktif sahaja.
-      const baru = new Set(objs.map((o) => o.slot_id));
-      const dipakai = new Set(parseTable('Tempahan', vtemp).rows.flatMap((x) => slotIdList(x.slot_ids)));
-      const hilang = parseTable('Slot', vals).rows.map((x) => x.slot_id).filter((id) => id && !baru.has(id) && dipakai.has(id));
+      // BSD 4: slot_id (dan bilik_id) tidak boleh dibuang selepas ada tempahan menggunakannya. Nyahaktif sahaja.
+      const key = tab === 'Bilik' ? 'bilik_id' : 'slot_id';
+      const baru = new Set(objs.map((o) => o[key]));
+      const tempahan = parseTable('Tempahan', vtemp).rows;
+      const dipakai = new Set(tab === 'Bilik' ? tempahan.map((x) => x.bilik_id).filter(Boolean) : tempahan.flatMap((x) => slotIdList(x.slot_ids)));
+      const hilang = parseTable(tab, vals).rows.map((x) => x[key]).filter((id) => id && !baru.has(id) && dipakai.has(id));
       if (hilang.length) return { konflik: hilang };
     }
     await writeList(d, a, tenant.sheetId, tab, vals, objs);
@@ -277,7 +306,8 @@ export async function putSettings(request, env, d) {
     return {};
   });
   if (out.konflik) {
-    return json({ ok: false, kod: 'slot-dipakai', mesej: `Slot ${out.konflik.join(', ')} sudah ada tempahan dan tidak boleh dibuang. Nyahaktifkan slot itu sahaja.` }, 409);
+    const apa = tab === 'Bilik' ? 'Bilik' : 'Slot';
+    return json({ ok: false, kod: tab === 'Bilik' ? 'bilik-dipakai' : 'slot-dipakai', mesej: `${apa} ${out.konflik.join(', ')} sudah ada tempahan dan tidak boleh dibuang. Nyahaktifkan ${apa.toLowerCase()} itu sahaja.` }, 409);
   }
   await invalidate(env, tenant.tid, { config: true, index: semakSlot });
   return json(hasil);

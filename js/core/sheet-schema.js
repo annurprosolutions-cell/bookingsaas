@@ -3,11 +3,11 @@
 
 import { serialToDate } from './dates.js';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const LOG_MAX_ROWS = 5000;
 export const PLATFORM_NAME = 'Annur Booking';
 
-export const TABS = ['Info', 'Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Tempahan', 'Review', 'Log'];
+export const TABS = ['Info', 'Tetapan', 'Banner', 'Slot', 'Addon', 'HariSpecial', 'TarikhTutup', 'Tempahan', 'Review', 'Log', 'Bilik'];
 
 export const HEADERS = {
   Info: ['kunci', 'nilai'],
@@ -22,10 +22,14 @@ export const HEADERS = {
     'kanak', 'addon', 'harga_slot', 'harga_addon', 'jumlah', 'status', 'catatan', 'persetujuan_pdpa',
     'dikemas_kini_pada', 'dikemas_kini_oleh',
     // Skema 2 (Fasa 9): ditambah di hujung secara automatik pada Sheet lama
-    'maklumat_tambahan', 'resit_url', 'resit_pada', 'resit_bil'
+    'maklumat_tambahan', 'resit_url', 'resit_pada', 'resit_bil',
+    // Skema 3 (Fasa 10): bilik/tema studio (kosong jika studio tiada bilik)
+    'bilik_id', 'bilik_nama'
   ],
   Review: ['id', 'dicipta_pada', 'tarikh', 'nama', 'bintang', 'komen', 'status'],
-  Log: ['masa', 'pelaku', 'tindakan', 'sasaran', 'butiran']
+  Log: ['masa', 'pelaku', 'tindakan', 'sasaran', 'butiran'],
+  // Skema 3: PILIHAN. Kosong = studio satu bilik (cara lama). Ada bilik aktif = pelanggan pilih bilik/tema.
+  Bilik: ['bilik_id', 'nama', 'tema', 'keterangan', 'gambar_url', 'aktif', 'susunan']
 };
 
 // Jenis lajur selain teks. Lajur tidak disenaraikan = teks.
@@ -34,12 +38,13 @@ export const COLUMN_TYPES = {
   Slot: { susunan: 'int', aktif: 'bool', kapasiti: 'int' },
   Addon: { harga: 'number', aktif: 'bool', susunan: 'int' },
   Tempahan: { bil_slot: 'int', dewasa: 'int', kanak: 'int', harga_slot: 'number', harga_addon: 'number', jumlah: 'number', resit_bil: 'int' },
-  Review: { bintang: 'int' }
+  Review: { bintang: 'int' },
+  Bilik: { aktif: 'bool', susunan: 'int' }
 };
 
 // Nilai lalai BSD bila lajur hilang dari Sheet atau selnya kosong (Slot: aktif TRUE, kapasiti 1).
 // Penting: kapasiti hilang TIDAK boleh bermakna "tanpa had" (itu membenarkan double booking).
-export const COLUMN_DEFAULTS = { Slot: { aktif: true, kapasiti: 1 } };
+export const COLUMN_DEFAULTS = { Slot: { aktif: true, kapasiti: 1 }, Bilik: { aktif: true } };
 
 // Lajur tarikh (nombor siri dari suntingan manual dikembalikan kepada YYYY-MM-DD)
 const DATE_COLUMNS = { HariSpecial: ['tarikh'], TarikhTutup: ['tarikh'], Tempahan: ['tarikh'], Review: ['tarikh'] };

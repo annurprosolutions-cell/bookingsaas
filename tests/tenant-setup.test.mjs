@@ -19,7 +19,7 @@ async function studioSiap(opts = {}) {
   return { g, env, sesi: j.sesi, r };
 }
 
-test('setup penuh: Sheet dengan 10 tab dan header tepat, seed, registry dikemas kini', async () => {
+test('setup penuh: Sheet dengan 11 tab dan header tepat, seed, registry dikemas kini', async () => {
   const { g, env, r } = await studioSiap();
   assert.equal(r.status, 200, JSON.stringify(r.j));
   assert.equal(r.j.slug, 'wakanda');
@@ -52,10 +52,10 @@ test('setup penuh: Sheet dengan 10 tab dan header tepat, seed, registry dikemas 
   assert.equal(tet.deposit, 50);
   assert.deepEqual(tab(g, t.sheetId, 'Addon').rows.slice(1), [['A01', 'Frame', 30, 'TRUE', 1]]);
   assert.deepEqual(tab(g, t.sheetId, 'Banner').rows.slice(1), [['B01', 'https://i.postimg.cc/abc/banner.jpg', 1, 'TRUE']]);
-  assert.deepEqual(tab(g, t.sheetId, 'Info').rows[1], ['skema', '2']);
+  assert.deepEqual(tab(g, t.sheetId, 'Info').rows[1], ['skema', '3']);
   assert.equal(tab(g, t.sheetId, 'Tempahan').rows.length, 1, 'hanya header');
   const log = tab(g, t.sheetId, 'Log').rows;
-  assert.deepEqual(log[1].slice(1), ['sistem', 'setup', 'sheet', 'skema=2']);
+  assert.deepEqual(log[1].slice(1), ['sistem', 'setup', 'sheet', 'skema=3']);
 
   const reqs = sh.requests;
   const dv = reqs.filter((x) => x.setDataValidation).map((x) => x.setDataValidation.rule.condition.values.map((v) => v.userEnteredValue).join('/'));

@@ -21,7 +21,7 @@ const KEY_WA = 'annur_wa_pos';
 const KEY_REF = 'annur_ref_' + slug;
 
 let C = null;
-let S = { tarikh: '', slotIds: [], addonIds: [], dewasa: 1, kanak: 0 };
+let S = { tarikh: '', slotIds: [], bilikId: '', addonIds: [], dewasa: 1, kanak: 0 };
 const P = { nama: '', telefon: '', emel: '', catatan: '', pdpa: false, jawapan: {} }; // data peribadi: memori sahaja, tidak disimpan
 let hasil = null;
 let bulan = null;
@@ -41,6 +41,35 @@ const dow = (d) => {
 const fmtTarikh = (d) => (parseDate(d) ? `${HARI[dow(d)]}, ${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '-');
 const rm = (n) => formatRM(n || 0);
 const save = () => store.set(KEY_PILIH, S);
+// Bilik/tema (pilihan studio). Langkah "Pilih bilik" hanya bila ada lebih dari satu bilik aktif.
+const senaraiBilik = () => (Array.isArray(C.bilik) ? C.bilik : []);
+const modBilik = () => senaraiBilik().length > 0;
+const langkahBilik = () => senaraiBilik().length > 1;
+const bilikOf = (id) => senaraiBilik().find((b) => b.bilik_id === id) || null;
+// Bilik yang kosong untuk SEMUA slot dipilih (dari respons /slots)
+function bilikKosong(data) {
+  const pilih = data && data.sesi ? data.sesi.flatMap((g) => g.slots).filter((x) => S.slotIds.includes(x.slot_id)) : [];
+  if (!pilih.length) return [];
+  return senaraiBilik().map((b) => b.bilik_id).filter((id) => pilih.every((x) => (x.bilik || []).includes(id)));
+}
+// Penunjuk langkah "Langkah N dari M" (Tarikh, Slot, [Bilik], Butiran)
+function langkah(nama) {
+  const senarai = ['tarikh', 'slot', ...(langkahBilik() ? ['bilik'] : []), 'butiran'];
+  const n = senarai.indexOf(nama) + 1;
+  const label = { tarikh: 'Pilih tarikh', slot: 'Pilih slot masa', bilik: 'Pilih bilik', butiran: 'Isi maklumat' };
+  return h('div', { class: 'langkah', role: 'group', 'aria-label': `Langkah ${n} dari ${senarai.length}` },
+    h('div', { class: 'langkah-teks' }, h('span', { class: 'langkah-n' }, `Langkah ${n} dari ${senarai.length}`), h('span', {}, label[nama])),
+    h('div', { class: 'langkah-bar', 'aria-hidden': 'true' }, senarai.map((_, i) => h('i', { class: i < n ? 'on' : '' }))));
+}
+// Kad ringkas pilihan semasa (tarikh, masa, bilik) di atas langkah
+function pilihanRingkas(data) {
+  const slotLabel = data && data.sesi ? data.sesi.flatMap((g) => g.slots).filter((x) => S.slotIds.includes(x.slot_id)).map((x) => x.label) : [];
+  const b = bilikOf(S.bilikId);
+  return h('div', { class: 'pilihan-kad' },
+    h('div', {}, h('span', { class: 'caption' }, 'Tarikh'), h('b', {}, fmtTarikh(S.tarikh))),
+    slotLabel.length ? h('div', {}, h('span', { class: 'caption' }, 'Masa'), h('b', {}, slotLabel.length > 2 ? `${slotLabel[0]} - ${slotLabel[slotLabel.length - 1]} (${slotLabel.length} slot)` : slotLabel.join(', '))) : null,
+    b && modBilik() ? h('div', {}, h('span', { class: 'caption' }, 'Bilik'), h('b', {}, b.nama)) : null);
+}
 const go = (r) => {
   location.hash = '#/' + r;
 };
@@ -90,8 +119,9 @@ async function boot() {
   if (!C.tertutup) mulaPiksel(C.studio);
   if (C.studio.logo_url) store.set(KEY_LOGO, C.studio.logo_url);
   const lama = store.get(KEY_PILIH, null);
-  if (lama && typeof lama === 'object') S = { ...S, ...lama, slotIds: Array.isArray(lama.slotIds) ? lama.slotIds : [], addonIds: Array.isArray(lama.addonIds) ? lama.addonIds : [] };
-  if (S.tarikh && S.tarikh < C.hari_ini) S = { ...S, tarikh: '', slotIds: [] };
+  if (lama && typeof lama === 'object') S = { ...S, ...lama, slotIds: Array.isArray(lama.slotIds) ? lama.slotIds : [], addonIds: Array.isArray(lama.addonIds) ? lama.addonIds : [], bilikId: typeof lama.bilikId === 'string' ? lama.bilikId : '' };
+  if (S.tarikh && S.tarikh < C.hari_ini) S = { ...S, tarikh: '', slotIds: [], bilikId: '' };
+  if (S.bilikId && !bilikOf(S.bilikId)) S.bilikId = '';
   window.addEventListener('hashchange', route);
   route();
   hideBoot();
@@ -132,7 +162,7 @@ function route() {
     renderNav(null);
     return renderTertutup();
   }
-  const views = { '': home, memo, tarikh: viewTarikh, slot: viewSlot, butiran: viewButiran, berjaya: viewBerjaya, status: viewStatus, review: viewReview };
+  const views = { '': home, memo, tarikh: viewTarikh, slot: viewSlot, bilik: viewBilik, butiran: viewButiran, berjaya: viewBerjaya, status: viewStatus, review: viewReview };
   const fn = views[r] || home;
   renderNav(r);
   fn();
@@ -153,7 +183,7 @@ function renderNav(r) {
     return;
   }
   const item = (to, ic, label, aktif) => h('a', { href: '#/' + to, 'aria-current': aktif ? 'page' : null }, icon(ic), label);
-  const tempah = ['memo', 'tarikh', 'slot', 'butiran', 'berjaya'].includes(r);
+  const tempah = ['memo', 'tarikh', 'slot', 'bilik', 'butiran', 'berjaya'].includes(r);
   clear(nav, item('', 'house', 'Utama', r === ''), item('memo', 'calendar-blank', 'Tempah', tempah), item('status', 'ticket', 'Status', r === 'status'), item('review', 'star', 'Review', r === 'review'));
   nav.hidden = false;
   renderWa();
@@ -230,7 +260,7 @@ function heroLogo() {
   return img;
 }
 
-// Header: gambar banner studio (pilihan) dengan lapisan gelap supaya teks putih kekal terbaca
+// Header: gradien warna studio, gambar header (pilihan) dengan lapisan gelap supaya teks putih kekal terbaca
 function hero(...isi) {
   const s = C.studio;
   const el = h('header', { class: s.gambar_header ? 's-hero has-img' : 's-hero' });
@@ -242,8 +272,54 @@ function hero(...isi) {
     });
     el.append(bg);
   }
-  clear(el, ...el.childNodes, heroLogo(), ...isi);
+  const atas = h('div', { class: 's-hero-atas' }, heroLogo(),
+    h('a', { class: 's-kunci', href: '/daftar/', 'aria-label': 'Log masuk pemilik studio' }, icon('key')));
+  clear(el, ...el.childNodes, atas, h('div', { class: 's-hero-isi' }, ...isi));
   return el;
+}
+
+// Kad kaca "Slot kosong hari ini" dalam hero (dimuat di latar, tiada PII)
+function kadHariIni() {
+  const nilai = h('b', { class: 'kaca-nilai' }, h('span', { class: 'spin-kecil', 'aria-hidden': 'true' }));
+  const sub = h('span', { class: 'kaca-sub' }, fmtTarikh(C.hari_ini));
+  const kad = h('div', { class: 'kaca' },
+    h('div', {}, h('span', { class: 'kaca-label' }, 'Slot kosong hari ini'), nilai, sub),
+    h('a', { class: 'kaca-btn', href: '#/memo' }, 'Tempah Sekarang', icon('arrow-right')));
+  if (!C.ada_slot) {
+    clear(nilai, '-');
+    return kad;
+  }
+  fetchSlots(C.hari_ini).then((d) => {
+    if (!d || !d.sesi) return clear(nilai, '-');
+    if (d.tutup) return clear(nilai, 'Tutup');
+    const semua = d.sesi.flatMap((g) => g.slots);
+    const kosong = semua.filter((x) => !x.penuh).length;
+    clear(nilai, String(kosong), h('small', {}, ` / ${semua.length} slot`));
+    if (modBilik()) sub.textContent = `${fmtTarikh(C.hari_ini)} · ${senaraiBilik().length} bilik`;
+  });
+  return kad;
+}
+
+// Karusel bilik/tema di halaman utama (leret)
+function karuselBilik() {
+  const list = senaraiBilik();
+  if (list.length < 2) return null;
+  return h('section', { class: 'seksyen' },
+    h('div', { class: 'seksyen-head' }, h('h2', {}, 'Bilik dan tema'), h('span', { class: 'chip-leret' }, 'Leret', icon('arrow-right'))),
+    h('div', { class: 'bilik-karusel', tabindex: '0', 'aria-label': 'Senarai bilik studio' }, list.map((b) => h('a', { class: 'bilik-slaid', href: '#/memo' },
+      gambarBilik(b),
+      h('div', { class: 'bilik-slaid-isi' },
+        b.tema ? h('span', { class: 'lencana' }, b.tema) : null,
+        h('h3', {}, b.nama),
+        b.keterangan ? h('p', {}, b.keterangan) : null)))));
+}
+
+function gambarBilik(b, cls = 'bilik-gambar') {
+  const ph = h('div', { class: cls + ' ph', 'aria-hidden': 'true' }, icon('camera'));
+  if (!b.gambar_url) return ph;
+  const img = h('img', { class: cls, src: b.gambar_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+  img.addEventListener('error', () => img.replaceWith(ph));
+  return img;
 }
 
 function carousel(urls) {
@@ -285,11 +361,16 @@ function home() {
   const s = C.studio;
   const waktu = [['Pagi', s.waktu_pagi], ['Petang', s.waktu_petang], ['Malam', s.waktu_malam]].filter(([, v]) => v);
   clear(app,
-    hero(h('h1', {}, s.tajuk_hero || s.nama_studio), s.subtajuk_hero ? h('p', {}, s.subtajuk_hero) : null),
+    hero(
+      h('span', { class: 's-pil' }, icon('sparkle'), 'Tempahan online'),
+      h('h1', {}, s.tajuk_hero || s.nama_studio),
+      s.subtajuk_hero ? h('p', {}, s.subtajuk_hero) : null,
+      kadHariIni()),
     h('div', { class: 's-cards' },
-      h('a', { class: 'primary', href: '#/memo' }, icon('calendar-blank'), 'Tempah Sekarang', h('small', {}, 'Pilih tarikh dan slot')),
-      h('a', { href: '#/status' }, icon('ticket'), 'Semak Status', h('small', {}, 'Guna Ref ID'))),
-    s.ticker ? h('div', { class: 'ticker', role: 'marquee' }, h('span', {}, s.ticker)) : null,
+      h('a', { href: '#/memo' }, h('span', { class: 'jubin' }, icon('calendar-blank')), h('b', {}, 'Tempah Slot'), h('small', {}, modBilik() ? 'Tarikh, masa dan bilik' : 'Pilih tarikh dan masa')),
+      h('a', { href: '#/status' }, h('span', { class: 'jubin hijau' }, icon('ticket')), h('b', {}, 'Semak Status'), h('small', {}, 'Guna Ref ID'))),
+    s.ticker ? h('div', { class: 'ticker', role: 'marquee' }, h('span', { class: 'ticker-label' }, icon('megaphone'), 'Makluman'), h('div', { class: 'ticker-jalan' }, h('span', {}, s.ticker))) : null,
+    karuselBilik(),
     carousel(C.banners),
     h('div', { class: 'page' },
       C.ada_slot ? null : notice('info', 'Studio belum membuka slot tempahan. Sila hubungi studio melalui WhatsApp.'),
@@ -454,7 +535,7 @@ function viewTarikh() {
         toast(tutup.get(t) ? `Ditutup: ${tutup.get(t)}` : 'Tarikh ini ditutup.');
         return;
       }
-      if (S.tarikh !== t) S = { ...S, tarikh: t, slotIds: [] };
+      if (S.tarikh !== t) S = { ...S, tarikh: t, slotIds: [], bilikId: '' };
       save();
       viewTarikh();
     });
@@ -463,13 +544,14 @@ function viewTarikh() {
   const pilihan = S.tarikh
     ? h('div', {}, h('b', {}, fmtTarikh(S.tarikh)), special.has(S.tarikh) ? h('span', {}, ` · ${special.get(S.tarikh) || 'Hari special'}`) : null)
     : h('div', {}, 'Belum pilih tarikh');
-  const next = h('a', { class: 'btn', href: S.tarikh ? '#/slot' : '#/tarikh', 'aria-disabled': S.tarikh ? null : 'true' }, 'Seterusnya');
+  const next = h('a', { class: 'btn', href: S.tarikh ? '#/slot' : '#/tarikh', 'aria-disabled': S.tarikh ? null : 'true' }, 'Seterusnya', icon('arrow-right'));
   if (!S.tarikh) next.addEventListener('click', (e) => e.preventDefault());
 
   clear(app, h('div', { class: 'page' },
     backLink('memo'),
+    langkah('tarikh'),
     h('h1', {}, 'Pilih tarikh'),
-    h('div', { class: 'card' },
+    h('div', { class: 'card kal' },
       h('div', { class: 'cal-head' },
         h('button', { type: 'button', 'aria-label': 'Bulan sebelum', disabled: idx <= tp.y * 12 + tp.m, onclick: () => { bulan = bulan.m === 1 ? { y: bulan.y - 1, m: 12 } : { y: bulan.y, m: bulan.m - 1 }; viewTarikh(); } }, icon('caret-left')),
         h('h2', { class: 'mb0', 'aria-live': 'polite' }, `${BULAN[bulan.m - 1]} ${bulan.y}`),
@@ -502,8 +584,9 @@ async function viewSlot(force) {
   if (!S.tarikh) return go('tarikh');
   const body = h('div', {}, h('div', { class: 'slot-grid' }, Array.from({ length: 9 }, () => h('div', { class: 'skeleton' }))));
   const info = h('div', {});
-  const next = h('a', { class: 'btn', href: '#/butiran' }, 'Seterusnya');
-  clear(app, h('div', { class: 'page' }, backLink('tarikh'), h('h1', {}, 'Pilih slot'), h('p', { class: 'muted' }, fmtTarikh(S.tarikh)), body, actionbar(info, next)));
+  const next = h('a', { class: 'btn', href: langkahBilik() ? '#/bilik' : '#/butiran' }, 'Seterusnya', icon('arrow-right'));
+  const ringkas = h('div', {}, pilihanRingkas(null));
+  clear(app, h('div', { class: 'page' }, backLink('tarikh'), langkah('slot'), h('h1', {}, 'Pilih slot masa'), ringkas, body, actionbar(info, next)));
 
   const data = await fetchSlots(S.tarikh, force === true);
   if (location.hash !== '#/slot') return;
@@ -528,6 +611,7 @@ async function viewSlot(force) {
   save();
 
   const upd = () => {
+    clear(ringkas, pilihanRingkas(data));
     clear(info, S.slotIds.length ? h('div', {}, `${S.slotIds.length} slot dipilih`, h('b', {}, rm(anggaran(data)))) : h('div', {}, 'Pilih satu atau lebih slot'));
     next.setAttribute('aria-disabled', S.slotIds.length ? 'false' : 'true');
   };
@@ -543,15 +627,75 @@ async function viewSlot(force) {
     data.sesi.map((g) => h('div', { class: 'slot-group' },
       h('h3', {}, g.kumpulan),
       h('div', { class: 'slot-grid' }, g.slots.map((x) => {
-        const b = h('button', { type: 'button', disabled: x.penuh, 'aria-pressed': String(S.slotIds.includes(x.slot_id)), 'aria-label': x.label + (x.penuh ? ', penuh' : '') }, x.label, x.penuh ? h('small', {}, 'Penuh') : null);
+        const sisa = modBilik() && !x.penuh && senaraiBilik().length > 1 ? h('small', { class: 'sisa' }, `${x.tinggal} bilik`) : null;
+        const b = h('button', { type: 'button', disabled: x.penuh, 'aria-pressed': String(S.slotIds.includes(x.slot_id)), 'aria-label': x.label + (x.penuh ? ', penuh' : '') }, x.label, x.penuh ? h('small', {}, 'Penuh') : sisa);
         b.addEventListener('click', () => {
           S.slotIds = S.slotIds.includes(x.slot_id) ? S.slotIds.filter((i) => i !== x.slot_id) : [...S.slotIds, x.slot_id];
+          if (S.bilikId && !bilikKosong(data).includes(S.bilikId)) S.bilikId = '';
           b.setAttribute('aria-pressed', String(S.slotIds.includes(x.slot_id)));
           save();
           upd();
         });
         return b;
       })))));
+  upd();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pilih bilik/tema (Fasa 10, hanya bila studio ada lebih dari satu bilik aktif)
+// ---------------------------------------------------------------------------------------------
+async function viewBilik(force) {
+  if (!S.tarikh) return go('tarikh');
+  if (!S.slotIds.length) return go('slot');
+  if (!langkahBilik()) return go('butiran');
+  const body = h('div', { class: 'bilik-senarai' }, Array.from({ length: 2 }, () => h('div', { class: 'skeleton tinggi' })));
+  const ringkas = h('div', {}, pilihanRingkas(null));
+  const info = h('div', {});
+  const next = h('a', { class: 'btn', href: '#/butiran' }, 'Seterusnya', icon('arrow-right'));
+  next.addEventListener('click', (e) => {
+    if (!S.bilikId) e.preventDefault();
+  });
+  clear(app, h('div', { class: 'page' }, backLink('slot'), langkah('bilik'), h('h1', {}, 'Pilih bilik'), ringkas, body, actionbar(info, next)));
+
+  const data = await fetchSlots(S.tarikh, force === true);
+  if (location.hash !== '#/bilik') return;
+  if (!data.sesi) {
+    clear(body, notice('urgent', data.mesej || 'Gagal, cuba lagi.'), h('button', { class: 'btn secondary', type: 'button', onclick: () => viewBilik(true) }, 'Cuba lagi'));
+    return;
+  }
+  const kosong = bilikKosong(data);
+  if (S.bilikId && !kosong.includes(S.bilikId)) {
+    S.bilikId = '';
+    save();
+  }
+  const upd = () => {
+    clear(ringkas, pilihanRingkas(data));
+    const b = bilikOf(S.bilikId);
+    clear(info, b ? h('div', {}, 'Bilik dipilih', h('b', {}, b.nama)) : h('div', {}, 'Pilih satu bilik'));
+    next.setAttribute('aria-disabled', S.bilikId ? 'false' : 'true');
+  };
+  const render = () => clear(body,
+    kosong.length ? null : notice('warning', 'Tiada bilik yang kosong untuk semua slot yang dipilih. Cuba kurangkan atau tukar slot.', backLink('slot', 'Tukar slot')),
+    senaraiBilik().map((b) => {
+      const ada = kosong.includes(b.bilik_id);
+      const dipilih = S.bilikId === b.bilik_id;
+      const btn = h('button', { class: 'btn' + (dipilih ? '' : ' secondary'), type: 'button', disabled: !ada, 'aria-pressed': String(dipilih) },
+        ada ? (dipilih ? [icon('check'), 'Dipilih'] : 'Pilih bilik ini') : 'Penuh untuk slot ini');
+      btn.addEventListener('click', () => {
+        S.bilikId = b.bilik_id;
+        save();
+        render();
+        upd();
+      });
+      return h('article', { class: 'bilik-kad' + (dipilih ? ' dipilih' : '') + (ada ? '' : ' penuh') },
+        gambarBilik(b, 'bilik-kad-gambar'),
+        h('div', { class: 'bilik-kad-isi' },
+          b.tema ? h('span', { class: 'lencana' }, b.tema) : null,
+          h('h2', {}, b.nama),
+          b.keterangan ? h('p', { class: 'muted small mb0' }, b.keterangan) : null,
+          btn));
+    }));
+  render();
   upd();
 }
 
@@ -605,6 +749,21 @@ async function viewButiran() {
   if (location.hash !== '#/butiran') return;
   const slotList = data && data.sesi ? data.sesi.flatMap((g) => g.slots).filter((x) => S.slotIds.includes(x.slot_id)) : [];
   if (!slotList.length) return go('slot');
+  // Mod bilik: satu bilik sahaja -> pilih automatik; lebih dari satu -> mesti dipilih di langkah bilik
+  if (modBilik()) {
+    const kosong = bilikKosong(data);
+    if (!langkahBilik()) S.bilikId = kosong[0] || '';
+    if (!S.bilikId || !kosong.includes(S.bilikId)) {
+      S.bilikId = '';
+      save();
+      if (!langkahBilik()) {
+        toast('Slot ini sudah penuh. Sila pilih slot lain.');
+        return go('slot');
+      }
+      return go('bilik');
+    }
+  } else S.bilikId = '';
+  const bilikDipilih = bilikOf(S.bilikId);
   S.addonIds = S.addonIds.filter((id) => (C.addons || []).some((a) => a.addon_id === id));
   const errs = {};
   const jumlahEl = h('span', { class: 'jumlah' });
@@ -700,6 +859,7 @@ async function viewButiran() {
     h('div', { class: 'ringkas' },
       h('div', { class: 'baris' }, h('span', {}, 'Tarikh'), h('span', {}, fmtTarikh(S.tarikh))),
       h('div', { class: 'baris' }, h('span', {}, 'Slot'), h('span', {}, slotList.map((x) => x.label).join(', '))),
+      bilikDipilih ? h('div', { class: 'baris' }, h('span', {}, 'Bilik'), h('span', {}, bilikDipilih.nama)) : null,
       h('div', { class: 'baris' }, h('span', {}, `${slotList.length} slot x ${rm(data.harga_seslot)}`), h('span', {}, rm(toSen(data.harga_seslot) * slotList.length / 100))),
       addonEl,
       h('hr', {}),
@@ -758,7 +918,7 @@ async function viewButiran() {
     }
     setBusy(btn, true, 'Menghantar...');
     const body = {
-      nama, telefon: P.telefon, emel: P.emel.trim(), catatan: P.catatan.trim(), tarikh: S.tarikh, slot_ids: S.slotIds,
+      nama, telefon: P.telefon, emel: P.emel.trim(), catatan: P.catatan.trim(), tarikh: S.tarikh, slot_ids: S.slotIds, bilik_id: S.bilikId,
       addon_ids: S.addonIds, dewasa: S.dewasa, kanak: S.kanak, jawapan, pdpa: true, turnstile: tsToken
     };
     let r;
@@ -775,7 +935,7 @@ async function viewButiran() {
     if (r.ok && j.ok) {
       hasil = { ...j, nama, telefon: P.telefon, dewasa: S.dewasa, kanak: S.kanak };
       store.set(KEY_REF, j.ref);
-      S = { tarikh: '', slotIds: [], addonIds: [], dewasa: 1, kanak: 0 };
+      S = { tarikh: '', slotIds: [], bilikId: '', addonIds: [], dewasa: 1, kanak: 0 };
       save();
       slotCache.clear();
       P.catatan = '';
@@ -786,6 +946,14 @@ async function viewButiran() {
     }
     setBusy(btn, false);
     resetTurnstile();
+    if (j.kod === 'bilik-diambil' || j.kod === 'bilik-tiada') {
+      S.bilikId = '';
+      save();
+      slotCache.delete(S.tarikh);
+      toast(j.mesej || 'Bilik baru diambil orang lain.', 5000);
+      go(langkahBilik() ? 'bilik' : 'slot');
+      return;
+    }
     if (j.kod === 'slot-diambil') {
       S.slotIds = S.slotIds.filter((id) => !(j.slot_ids || []).includes(id));
       save();
@@ -802,9 +970,9 @@ async function viewButiran() {
     if (j.errors) {
       for (const [k, m] of Object.entries(j.errors)) {
         if (errs[k]) errs[k](m);
-        else if (k === 'tarikh' || k === 'slot_ids') {
+        else if (k === 'tarikh' || k === 'slot_ids' || k === 'bilik_id') {
           toast(m, 5000);
-          go(k === 'tarikh' ? 'tarikh' : 'slot');
+          go(k === 'tarikh' ? 'tarikh' : k === 'bilik_id' && langkahBilik() ? 'bilik' : 'slot');
           return;
         }
       }
@@ -812,7 +980,7 @@ async function viewButiran() {
     clear(msg, notice('urgent', (j.mesej || 'Gagal, cuba lagi.') + ' Tempahan BELUM dibuat.'));
   });
 
-  clear(app, h('div', { class: 'page' }, backLink('slot'), h('h1', {}, 'Butiran tempahan'), form));
+  clear(app, h('div', { class: 'page' }, backLink(langkahBilik() ? 'bilik' : 'slot'), langkah('butiran'), h('h1', {}, 'Butiran tempahan'), form));
   updJumlah();
   renderSoalan();
   loadTurnstile(tsBox);
@@ -832,6 +1000,7 @@ function viewBerjaya() {
     `Nama: ${hasil.nama}`,
     `Tarikh: ${fmtTarikh(t.tarikh)}`,
     `Slot: ${t.slot_label}`,
+    t.bilik_nama ? `Bilik: ${t.bilik_nama}` : '',
     `Pax: ${pax}`,
     t.addon ? `Add-on: ${t.addon}` : '',
     t.maklumat_tambahan || '',
@@ -855,6 +1024,7 @@ function viewBerjaya() {
     h('div', { class: 'ringkas mt' },
       h('div', { class: 'baris' }, h('span', {}, 'Tarikh'), h('span', {}, fmtTarikh(t.tarikh))),
       h('div', { class: 'baris' }, h('span', {}, 'Slot'), h('span', {}, t.slot_label)),
+      t.bilik_nama ? h('div', { class: 'baris' }, h('span', {}, 'Bilik'), h('span', {}, t.bilik_nama)) : null,
       h('div', { class: 'baris' }, h('span', {}, 'Pax'), h('span', {}, pax)),
       t.addon ? h('div', { class: 'baris' }, h('span', {}, 'Add-on'), h('span', {}, t.addon)) : null,
       h('div', { class: 'baris' }, h('span', {}, 'Status'), h('span', {}, STATUS_LABEL[t.status] || t.status)),
@@ -975,6 +1145,7 @@ function viewStatus() {
       h('dl', { class: 'kv' },
         h('dt', {}, 'Tarikh'), h('dd', {}, fmtTarikh(t.tarikh)),
         h('dt', {}, 'Slot'), h('dd', {}, t.slot_label),
+        ...(t.bilik_nama ? [h('dt', {}, 'Bilik'), h('dd', {}, t.bilik_nama)] : []),
         h('dt', {}, 'Pax'), h('dd', {}, `${t.dewasa} dewasa${t.kanak ? `, ${t.kanak} kanak-kanak` : ''}`),
         h('dt', {}, 'Jumlah'), h('dd', { class: 'num' }, rm(t.jumlah))),
       t.tamat_tempoh ? notice('urgent', 'Tempoh bayaran deposit sudah tamat, jadi tempahan ini dibatalkan dan slot telah dilepaskan. Sila buat tempahan baharu.') : null,
@@ -1036,7 +1207,7 @@ function viewStatus() {
     setBusy(cBtn, false);
     if (!j.ok) return clear(cOut, notice('warning', j.mesej || 'Tiada tempahan sepadan.'));
     clear(cOut, h('ul', { class: 'cari-senarai' }, j.tempahan.map((t) => h('li', {},
-      h('div', {}, h('b', { class: 'num' }, t.ref), h('div', { class: 'caption' }, `${t.slot_label} · ${STATUS_LABEL[t.status] || t.status}`)),
+      h('div', {}, h('b', { class: 'num' }, t.ref), h('div', { class: 'caption' }, `${t.slot_label}${t.bilik_nama ? ' · ' + t.bilik_nama : ''} · ${STATUS_LABEL[t.status] || t.status}`)),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
         refIn.value = t.ref;
         telIn.value = telefon;

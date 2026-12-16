@@ -3,7 +3,7 @@
 import { h, clear, icon, setBusy, toast } from '../lib/dom.js';
 import { api } from '../lib/api.js';
 import { PRESETS } from '../lib/theme.js';
-import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS, MAX_SOALAN, parseSoalan } from '../core/validate.js';
+import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS, MAX_SOALAN, MAX_BILIK, parseSoalan } from '../core/validate.js';
 import { mampatGambar } from '../lib/gambar.js';
 import { PIKSEL } from '../core/piksel.js';
 
@@ -168,6 +168,38 @@ function soalanEditor(list, addons, ro) {
   return wrap;
 }
 
+// Penyunting bilik/tema studio (pilihan). Kosong = studio satu bilik, pelanggan tidak ditanya.
+function bilikEditor(list, ro) {
+  const wrap = h('div', {});
+  const input = (b, key, label, o = {}) => {
+    const el = h('input', { type: o.type || 'text', maxlength: o.max, placeholder: o.placeholder, value: b[key] ?? '', disabled: ro, 'aria-label': label, spellcheck: o.type === 'url' ? 'false' : null });
+    el.addEventListener('input', () => { b[key] = el.value; });
+    return el;
+  };
+  const render = () => {
+    clear(wrap, list.map((b, i) => {
+      const aktif = h('input', { type: 'checkbox', checked: b.aktif !== false, disabled: ro });
+      aktif.addEventListener('change', () => { b.aktif = aktif.checked; });
+      return h('div', { class: 'rowedit stack' },
+        input(b, 'nama', `Nama bilik ${i + 1}`, { max: 40, placeholder: 'cth Bilik Tradisional' }),
+        h('div', { class: 'row-2' },
+          input(b, 'tema', `Tema bilik ${i + 1}`, { max: 20, placeholder: 'Tema (cth Klasik)' }),
+          h('label', { class: 'toggle mini' }, aktif, 'Aktif')),
+        input(b, 'keterangan', `Keterangan bilik ${i + 1}`, { max: 120, placeholder: 'cth Latar songket, muat 10 orang' }),
+        input(b, 'gambar_url', `Gambar bilik ${i + 1}`, { type: 'url', placeholder: 'Pautan gambar https:// (pilihan)' }),
+        h('div', { class: 'tools' },
+          b.bilik_id ? h('span', { class: 'mini' }, b.bilik_id) : null,
+          h('span', { class: 'grow' }),
+          h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Naik', disabled: ro || i === 0, onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; render(); } }, icon('caret-left')),
+          h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Turun', disabled: ro || i === list.length - 1, onclick: () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; render(); } }, icon('caret-right')),
+          h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Buang bilik', disabled: ro, onclick: () => { list.splice(i, 1); render(); } }, icon('trash'))));
+    }),
+    !ro && list.length < MAX_BILIK ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => { list.push({ nama: '', tema: '', keterangan: '', gambar_url: '', aktif: true }); render(); } }, icon('plus'), 'Tambah bilik') : null);
+  };
+  render();
+  return wrap;
+}
+
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? '']));
 
 export async function viewTetapan(el, ctx) {
@@ -217,6 +249,8 @@ export async function viewTetapan(el, ctx) {
   const special = S.hari_special.map((x) => ({ tarikh: x.tarikh, label: x.label }));
   const tutup = S.tarikh_tutup.map((x) => ({ tarikh: x.tarikh, sebab: x.sebab }));
   const soalan = parseSoalan(t.soalan_tambahan);
+  const bilik = (S.bilik || []).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema, keterangan: b.keterangan, gambar_url: b.gambar_url, aktif: b.aktif }));
+  let bilikBox = bilikEditor(bilik, ro);
 
   const aktif = h('input', { type: 'checkbox', checked: !!t.tempahan_aktif, disabled: ro });
   aktif.addEventListener('change', async () => {
@@ -285,6 +319,19 @@ export async function viewTetapan(el, ctx) {
         blank: () => ({ label: '', kumpulan: slots.length ? slots[slots.length - 1].kumpulan : 'Pagi', kapasiti: 1, aktif: true }), max: 80, ro, label: 'Tambah slot'
       })
     ], listSave('slots', slots), { hint: 'Kapasiti = bilangan tempahan dibenarkan serentak untuk satu slot. Slot yang sudah ada tempahan tidak boleh dibuang: nyahaktifkan sahaja.' }),
+    section('Bilik / tema studio', ro, [
+      bilikBox
+    ], async () => {
+      const res = await put(ctx, 'bilik', bilik.filter((b) => (b.nama || '').trim()));
+      if (res.err) return res.err;
+      // Ambil ID yang diberi server supaya simpanan seterusnya tidak mencipta bilik berganda
+      const g = await api('/api/admin/settings');
+      if (g.ok) bilik.splice(0, bilik.length, ...(g.data.bilik || []).map((x) => ({ bilik_id: x.bilik_id, nama: x.nama, tema: x.tema, keterangan: x.keterangan, gambar_url: x.gambar_url, aktif: x.aktif })));
+      bilikBox.replaceWith(bilikBox = bilikEditor(bilik, ro));
+      return null;
+    }, {
+      hint: `Pilihan. Isi hanya jika studio anda ada lebih dari satu bilik atau set tema (maksimum ${MAX_BILIK}). Bila ada bilik aktif, pelanggan pilih bilik selepas memilih slot, dan setiap bilik menerima satu tempahan bagi setiap slot (kapasiti slot tidak digunakan). Kosongkan senarai untuk kembali kepada cara biasa. Bilik yang sudah ada tempahan tidak boleh dibuang: nyahaktifkan sahaja.`
+    }),
     section('Hari special', ro, [
       listEditor(special, { cols: [{ key: 'tarikh', type: 'date', label: 'Tarikh' }, { key: 'label', placeholder: 'cth Hari Raya', label: 'Label', max: 40 }], blank: () => ({ tarikh: '', label: '' }), max: 120, ro, label: 'Tambah tarikh', reorder: false })
     ], listSave('hari_special', special), { hint: 'Tarikh ini guna harga hari special dan ditanda kuning pada kalendar.' }),

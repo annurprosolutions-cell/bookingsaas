@@ -197,8 +197,12 @@ export function validateBookingInput(raw, ctx) {
     else jawapan = r.jawapan;
   }
 
+  // Bilik/tema (Fasa 10): pilihan di sini; server mewajibkannya bila studio ada bilik aktif
+  const bilikId = r.bilik_id === undefined || r.bilik_id === null ? '' : typeof r.bilik_id === 'string' ? r.bilik_id.trim() : null;
+  if (bilikId === null || (bilikId && !/^[A-Za-z0-9_-]{1,20}$/.test(bilikId))) errors.bilik_id = 'Pilihan bilik tidak sah.';
+
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { nama, telefon, emel, tarikh, slot_ids: slotIds, addon_ids: addonIds, dewasa, kanak, catatan, jawapan } };
+  return { ok: true, value: { nama, telefon, emel, tarikh, slot_ids: slotIds, addon_ids: addonIds, dewasa, kanak, catatan, jawapan, bilik_id: bilikId } };
 }
 
 // ---- semak status (Ref + telefon) ----
@@ -560,6 +564,34 @@ export function validateAddonList(list, reservedIds = []) {
     else if (nama.includes(',')) errors.push(`Add-on ${n}: nama tidak boleh mengandungi koma.`);
     if (!isFinite(harga) || harga < 0 || harga > 100000) errors.push(`Add-on ${n}: harga mesti nombor 0 atau lebih.`);
     return { addon_id: id, nama, harga: isFinite(harga) ? Math.round((harga + Number.EPSILON) * 100) / 100 : 0, aktif: x.aktif !== false, susunan: n };
+  });
+  return { ok: errors.length === 0, value, errors };
+}
+
+// Bilik/tema studio (Fasa 10). Nama wajib; tema = lencana pendek (cth "Tradisional"); gambar https.
+export const MAX_BILIK = 12;
+export function validateBilikList(list, reservedIds = []) {
+  const errors = [];
+  if (!Array.isArray(list) || list.length > MAX_BILIK) return { ok: false, value: [], errors: [`Maksimum ${MAX_BILIK} bilik.`] };
+  const nextId = nextIdFactory('R', [...reservedIds, ...list.map((x) => x && x.bilik_id)]);
+  const ids = new Set();
+  const value = list.map((x, i) => {
+    const o = x && typeof x === 'object' ? x : {};
+    let id = typeof o.bilik_id === 'string' ? o.bilik_id.trim() : '';
+    if (!id) id = nextId();
+    const nama = cleanText(o.nama);
+    const tema = cleanText(o.tema);
+    const keterangan = cleanText(o.keterangan);
+    const gambar = normalizeImageUrl(o.gambar_url);
+    const n = i + 1;
+    if (!ID_RE.test(id) || ids.has(id)) errors.push(`Bilik ${n}: ID tidak sah atau berulang.`);
+    ids.add(id);
+    if (!nama || nama.length > 40) errors.push(`Bilik ${n}: nama wajib (maksimum 40 aksara).`);
+    else if (nama.includes(',')) errors.push(`Bilik ${n}: nama tidak boleh mengandungi koma.`);
+    if (tema.length > 20) errors.push(`Bilik ${n}: tema maksimum 20 aksara.`);
+    if (keterangan.length > 120) errors.push(`Bilik ${n}: keterangan maksimum 120 aksara.`);
+    if (gambar && !isHttpsUrl(gambar)) errors.push(`Bilik ${n}: gambar mesti pautan https:// yang sah.`);
+    return { bilik_id: id, nama, tema, keterangan, gambar_url: gambar, aktif: o.aktif !== false, susunan: n };
   });
   return { ok: errors.length === 0, value, errors };
 }

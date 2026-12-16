@@ -1,6 +1,8 @@
 /* Halaman awam studio (S-11 hingga S-17, S-21). DBD B5 hingga B7. Warna utama dari tema studio (--brand). */
 
 body.studio main { padding: 0 0 calc(96px + env(safe-area-inset-bottom)); }
+/* bila bar tindakan muncul, ia duduk atas bar navigasi: beri ruang untuk kedua-duanya supaya baris terakhir boleh diskrol keluar */
+body.studio.ada-actionbar main { padding-bottom: calc(64px + 88px + 24px + env(safe-area-inset-bottom)); }
 body.studio .pad { padding: 0 16px; }
 body.studio .page { padding: 16px 16px 0; }
 

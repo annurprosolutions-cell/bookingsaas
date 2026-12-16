@@ -82,7 +82,7 @@ Langkau jika `annurpro.com` sudah disahkan (contohnya untuk Kedai AnnurPro) deng
 Pilihan paling mudah: benarkan Claude buat melalui connector BCL (salin daripada form Kedai AnnurPro, tukar nama, harga dan medan, dan **matikan webhook** yang tersalin supaya tidak menghantar ke Kedai).
 Jika mahu buat sendiri di BCL:
 - Tajuk: `ANNUR BOOKING - LANGGANAN`
-- Item 1: `ANNUR BOOKING BULANAN` RM100, kuantiti dibenarkan
+- Item 1: `ANNUR BOOKING BULANAN` RM150, kuantiti dibenarkan
 - Item 2: `ANNUR BOOKING TAHUNAN` RM1,000, kuantiti dibenarkan
 - Custom field wajib: `E-mel Google untuk sistem` (teks bantuan: "Guna emel Google yang sama dengan akaun yang anda guna untuk login Annur Booking")
 - Custom field pilihan: `Nama studio`

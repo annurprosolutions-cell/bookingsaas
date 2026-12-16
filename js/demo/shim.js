@@ -174,7 +174,7 @@ function me() {
     studio: { slug: 'demo', nama: s.nama_studio, url: location.origin + '/demo/', sheetUrl: '', conn: 'ok', sheet: 'ok', status: 'aktif', perluSetup: false },
     licence: { plan: 'percubaan', expires: addDays(today, 13), state: 'aktif', allowed: true, daysLeft: 13, reason: null, notice: { level: 'info', kod: 'percubaan' } },
     buyUrl: '/daftar/',
-    harga: { bulan: 100, tahun: 1000 }
+    harga: { bulan: 150, tahun: 1000 }
   };
 }
 

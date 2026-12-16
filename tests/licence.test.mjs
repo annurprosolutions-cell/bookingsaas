@@ -81,9 +81,9 @@ test('plan dari item BCL: campuran, kuantiti tak sah, dan nama tidak dikenali (f
   assert.equal(planFromItems([{ name: 'BULANAN', quantity: 0 }]).months, 1);
   assert.equal(planFromItems([{ name: 'BULANAN', quantity: 'abc' }]).months, 1);
   assert.deepEqual(planFromItems([{ name: 'Item pelik' }], 1000), { plan: 'tahunan', months: 12 });
-  assert.deepEqual(planFromItems([], 150), { plan: 'tahunan', months: 12 });
+  assert.deepEqual(planFromItems([], 1000), { plan: 'tahunan', months: 12 });
   assert.deepEqual(planFromItems([], 149.99), { plan: 'bulanan', months: 1 });
-  assert.deepEqual(planFromItems([{ name: 'Item pelik' }], 100), { plan: 'bulanan', months: 1 });
+  assert.deepEqual(planFromItems([{ name: 'Item pelik' }], 150), { plan: 'bulanan', months: 1 });
 });
 
 test('status: tiada licence atau tanpa tarikh luput', () => {

@@ -203,7 +203,7 @@ export async function me(request, env, deps) {
     },
     licence: licenceView(env, lic, deps.now()),
     buyUrl: env.BUY_URL || '',
-    harga: { bulan: Number(env.PRICE_MONTH || 100), tahun: Number(env.PRICE_YEAR || 1000) }
+    harga: { bulan: Number(env.PRICE_MONTH || 150), tahun: Number(env.PRICE_YEAR || 1000) }
   });
 }
 

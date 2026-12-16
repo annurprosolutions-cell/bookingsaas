@@ -10,7 +10,7 @@ Dalam `config.js` (repo GitHub, boleh edit terus di laman GitHub > fail > ikon p
 Kedua-duanya dipaparkan di footer landing, `/privasi` dan `/terma`. Jika kosong, tiada pautan dipaparkan. Google biasanya mahu ada cara hubungi dalam dasar privasi semasa semakan branding.
 
 ## Ujian 1: Landing (S-01)
-1. Buka `/` di telefon. Ada hero, masalah, ciri dengan tangkapan skrin, harga RM100 / RM1,000, soalan lazim, butang melekat di bawah.
+1. Buka `/` di telefon. Ada hero, masalah, ciri dengan tangkapan skrin, harga RM150 / RM1,000, soalan lazim, butang melekat di bawah.
 2. Tiada skrol mendatar. Butang "Cuba demo dulu" dan "Mula percubaan" berfungsi.
 
 ## Ujian 2: Mod demo (S-22)

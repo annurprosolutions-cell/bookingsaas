@@ -49,11 +49,11 @@ Sementara itu, dalam form BCL tukar label custom field emel kepada **"E-mel Goog
    - tab **Log webhook** tunjuk satu baris hijau `lanjut`
    - tab **Bayaran** tunjuk order itu
    - tab **Licence**: pelan `bulanan`, tarikh tamat dilanjutkan
-   - Pulangkan harga form kepada RM100 / RM1,000 selepas ujian.
+   - Pulangkan harga form kepada RM150 / RM1,000 selepas ujian.
 5. **Webhook gagal**: jika log tunjuk merah (contoh `tiada-token-api` atau `api-401`), betulkan token, kemudian tab **Log webhook** > masukkan nombor order > **Semak dan proses**. Licence dilanjutkan sekali sahaja walaupun ditekan berulang kali.
 6. **CSV**: Ringkasan > **Muat turun registry (CSV)**, buka dalam Excel.
 
-Nota tentang jumlah RM1: sistem tentukan pelan ikut nama item (mengandungi "bulanan" atau "tahunan"). Jika item tiada nama, ia guna jumlah: RM150 ke atas = tahunan, kurang = bulanan. Jadi RM1 = 1 bulan.
+Nota tentang jumlah RM1: sistem tentukan pelan ikut nama item (mengandungi "bulanan" atau "tahunan"). Jika item tiada nama, ia guna jumlah: RM500 ke atas = tahunan, kurang = bulanan. Jadi RM1 = 1 bulan.
 
 ## Hantar kepada Claude
 Langkah 1 hingga 4 siap atau tersekat di mana, dan ujian 1 hingga 6 lulus atau gagal (tangkapan skrin konsol, JANGAN tangkap URL webhook atau token).

@@ -23,7 +23,7 @@ Tandakan satu per satu. Langkah yang perlukan anda di portal ditulis klik demi k
 - [ ] Webhook form 23030 = `https://booking.annurpro.com/bcl/<BCL_WEBHOOK_KEY>` dan dihidupkan
 - [ ] Custom field label "E-mel Google untuk sistem" + field "Nama studio"
 - [ ] Ujian RM1 sebenar: ubah harga sementara ke RM1 (atau tambah item ujian), bayar, licence aktif dalam seminit (Konsol > Log webhook hijau `lanjut`)
-- [ ] Buang item/harga RM1, pulangkan RM100 / RM1,000
+- [ ] Buang item/harga RM1, pulangkan RM150 / RM1,000
 - [ ] `BCL_ACCEPT_TEST` TIDAK dipasang (atau dibuang) di Cloudflare
 
 ## D. Studio pertama: Wakanda (IPD 8.2)

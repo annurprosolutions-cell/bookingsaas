@@ -8,7 +8,7 @@ window.ANNUR_CONFIG = Object.freeze({
   // Pautan sokongan awam (isi sendiri). Contoh WhatsApp: '60123456789'. Kosong = tidak dipaparkan.
   supportWhatsapp: '',
   supportEmail: '',
-  hargaBulan: 100,
+  hargaBulan: 150,
   hargaTahun: 1000,
   buyUrl: 'https://annurprosolutions1.bcl.my/form/annur-booking'
 });

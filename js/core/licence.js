@@ -16,7 +16,7 @@ export const PAID_PLANS = ['bulanan', 'tahunan', 'pilot'];
 export const DEFAULT_TRIAL_DAYS = 14;
 export const DEFAULT_GRACE_DAYS = 7;
 export const MAX_MONTHS_PER_ITEM = 120;
-export const YEARLY_MIN_AMOUNT = 150;
+export const YEARLY_MIN_AMOUNT = 500;
 
 export const isPaidPlan = (plan) => PAID_PLANS.includes(plan);
 

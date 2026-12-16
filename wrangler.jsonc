@@ -33,7 +33,7 @@
     "TRIAL_DAYS": "14",
     "GRACE_DAYS": "7",
     "BUY_URL": "https://annurprosolutions1.bcl.my/form/annur-booking",
-    "PRICE_MONTH": "100",
+    "PRICE_MONTH": "150",
     "PRICE_YEAR": "1000",
     "ALLOWED_ORIGINS": "https://booking.annurpro.com"
   }

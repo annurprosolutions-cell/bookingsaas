@@ -115,7 +115,7 @@ async function snapshot(env, d) {
 }
 
 function stats(env, s) {
-  const pm = intEnv(env.PRICE_MONTH, 100);
+  const pm = intEnv(env.PRICE_MONTH, 150);
   const py = intEnv(env.PRICE_YEAR, 1000);
   const hidup = s.lic.filter((l) => l.state === 'aktif' || l.state === 'grace');
   const berbayar = hidup.filter((l) => isPaidPlan(l.plan) && l.plan !== 'pilot');

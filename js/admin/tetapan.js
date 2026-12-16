@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { PRESETS } from '../lib/theme.js';
 import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS, MAX_SOALAN, parseSoalan } from '../core/validate.js';
 import { mampatGambar } from '../lib/gambar.js';
+import { PIKSEL } from '../core/piksel.js';
 
 let S = null; // data tetapan semasa
 
@@ -306,6 +307,13 @@ export async function viewTetapan(el, ctx) {
       soalanEditor(soalan, S.addons, ro)
     ], async () => (await put(ctx, 'tetapan', { soalan_tambahan: soalan.filter((q) => (q.label || '').trim()) })).err || null,
     { hint: `Maksimum ${MAX_SOALAN} soalan. Jawapan disimpan dalam lajur maklumat_tambahan di Sheet dan dipaparkan dalam senarai tempahan.` }),
+    section('Piksel iklan', ro, [
+      field(t, 'piksel_fb', PIKSEL.piksel_fb.nama, { ro, optional: true, inputmode: 'numeric', placeholder: PIKSEL.piksel_fb.contoh, max: 25, hint: 'Meta Events Manager > Data sources > pilih pixel > salin "Pixel ID" (nombor sahaja).' }),
+      field(t, 'piksel_tiktok', PIKSEL.piksel_tiktok.nama, { ro, optional: true, placeholder: PIKSEL.piksel_tiktok.contoh, max: 35, hint: 'TikTok Ads Manager > Tools > Events > Web events > pilih pixel > salin Pixel ID.' }),
+      field(t, 'piksel_ga4', PIKSEL.piksel_ga4.nama, { ro, optional: true, placeholder: PIKSEL.piksel_ga4.contoh, max: 25, hint: 'Google Analytics > Admin > Data streams > pilih stream web > salin Measurement ID (bermula G-).' })
+    ], tSave(['piksel_fb', 'piksel_tiktok', 'piksel_ga4']), {
+      hint: 'Isi ID sahaja, bukan kod. Acara dihantar: PageView, lihat kalendar (ViewContent), isi butiran (InitiateCheckout), tempahan berjaya (Lead / PlaceAnOrder / generate_lead, dengan nilai RM), muat naik resit (AddPaymentInfo) dan tekan WhatsApp (Contact). Nama, telefon dan emel pelanggan TIDAK dihantar. Kosongkan untuk matikan.'
+    }),
     section('Terma dan mesej', ro, [
       field(t, 'terma', 'Terma (satu baris satu terma)', { multiline: true, max: 2000, ro, rows: 5 }),
       field(t, 'faedah', 'Apa pelanggan dapat (satu baris satu perkara)', { multiline: true, max: 2000, ro, rows: 4, optional: true }),

@@ -206,7 +206,7 @@ test('tetapan pergi-balik melalui baris Sheet', () => {
   assert.equal(rows.find((r) => r[0] === 'nama_studio')[1], "'=Studio");
   assert.equal(rows.find((r) => r[0] === 'tempahan_aktif')[1], 'FALSE');
   assert.deepEqual(tetapanFromRows(rows), asal);
-  assert.equal(TETAPAN_KEYS.length, 32);
+  assert.equal(TETAPAN_KEYS.length, 35);
 });
 
 test('config awam: arahan_deposit tidak terdedah sebelum tempahan dibuat', () => {

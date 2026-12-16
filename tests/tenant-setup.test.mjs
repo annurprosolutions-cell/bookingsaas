@@ -198,7 +198,7 @@ test('idempotent: setup dijalankan semula tidak mencipta atau menggandakan apa-a
   assert.equal(r.j.slug, 'wakanda', 'slug tidak berubah selepas setup');
   assert.equal(g.state.createCount, 1);
   assert.equal(tab(g, id, 'Slot').rows.length, 27);
-  assert.equal(tab(g, id, 'Tetapan').rows.length, 33);
+  assert.equal(tab(g, id, 'Tetapan').rows.length, 36);
   assert.equal(tab(g, id, 'Log').rows.length, 2, 'tiada log baharu bila tiada perubahan');
 });
 

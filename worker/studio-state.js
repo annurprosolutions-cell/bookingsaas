@@ -16,6 +16,7 @@ import { appendLog } from './sheet-log.js';
 import { withGoogle } from './registry.js';
 import { parseTable, tetapanFromRows, objectToRow, publicTetapan, paymentInfo, HEADERS } from '../js/core/sheet-schema.js';
 import { tamatPadaMs, isExpired, isoMalaysia } from '../js/core/deposit.js';
+import { PIKSEL_KEYS, pikselAktif } from '../js/core/piksel.js';
 import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan, checkStatusChange, slotIdList, kapasitiSlot } from '../js/core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen, fromSen } from '../js/core/pricing.js';
 import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput, parseSoalan, validateJawapan } from '../js/core/validate.js';
@@ -52,6 +53,7 @@ export function sanitizeStudio(s) {
   const out = { ...s };
   for (const k of ['logo_url', 'maps_url', 'link_bayaran', 'gambar_header']) out[k] = isHttpsUrl(out[k]) ? out[k] : '';
   out.qr_fail = /^[A-Za-z0-9_-]{10,200}$/.test(out.qr_fail || '') ? out.qr_fail : '';
+  Object.assign(out, Object.fromEntries(PIKSEL_KEYS.map((k) => [k, ''])), pikselAktif(out)); // ID piksel disunting terus dalam Sheet
   const wa = normalizePhone(out.whatsapp);
   out.whatsapp = /^[0-9]{9,15}$/.test(wa) ? wa : '';
   out.warna_utama = isHexColour(out.warna_utama) ? out.warna_utama.toUpperCase() : '#2563EB';

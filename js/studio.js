@@ -9,6 +9,7 @@ import { normalizePhone, isValidPhone, isEmail, isValidRef } from './core/valida
 import { daysInMonth, formatDate, parseDate } from './core/dates.js';
 import { daftarSW, bolehPasang, onBolehPasang, pasang, iPhone } from './lib/pwa.js';
 import { mampatGambar } from './lib/gambar.js';
+import { mulaPiksel, jejak, adaPiksel } from './lib/piksel.js';
 
 const CFG = window.ANNUR_CONFIG || {};
 const app = $('#app');
@@ -86,6 +87,7 @@ async function boot() {
     return;
   }
   applyBrand(C.studio.warna_utama);
+  if (!C.tertutup) mulaPiksel(C.studio);
   if (C.studio.logo_url) store.set(KEY_LOGO, C.studio.logo_url);
   const lama = store.get(KEY_PILIH, null);
   if (lama && typeof lama === 'object') S = { ...S, ...lama, slotIds: Array.isArray(lama.slotIds) ? lama.slotIds : [], addonIds: Array.isArray(lama.addonIds) ? lama.addonIds : [] };
@@ -162,7 +164,7 @@ function renderWa(text) {
   const url = waUrl(text || C.studio.mesej_wa || 'Salam');
   if (!url) return;
   if (!waEl) {
-    waEl = h('a', { class: 'wa-float', href: url, target: '_blank', rel: 'noopener', 'aria-label': 'WhatsApp studio' }, icon('whatsapp-logo'));
+    waEl = h('a', { class: 'wa-float', href: url, target: '_blank', rel: 'noopener', 'aria-label': 'WhatsApp studio', onclick: () => jejak('hubungi', {}, 'wa') }, icon('whatsapp-logo'));
     document.body.append(waEl);
     draggable(waEl);
   } else waEl.href = url;
@@ -273,7 +275,9 @@ function carousel(urls) {
 }
 
 function footer() {
-  return h('p', { class: 'footer-studio' }, 'Dikuasakan oleh ', h('a', { href: '/' }, 'Annur Booking'), ' · ',
+  return h('p', { class: 'footer-studio' },
+    adaPiksel() ? h('span', { class: 'piksel-nota' }, 'Halaman ini menggunakan piksel iklan untuk mengukur prestasi iklan studio. ', h('a', { href: '/privasi#piksel', target: '_blank', rel: 'noopener' }, 'Privasi'), h('br', {})) : null,
+    'Dikuasakan oleh ', h('a', { href: '/' }, 'Annur Booking'), ' · ',
     h('a', { href: '/daftar/', 'aria-label': 'Log masuk pemilik studio' }, icon('lock')));
 }
 
@@ -422,6 +426,7 @@ function memo() {
 // S-13 Pilih tarikh
 // ---------------------------------------------------------------------------------------------
 function viewTarikh() {
+  jejak('lihat_slot', {}, 'sesi');
   const today = C.hari_ini;
   const tp = parseDate(today);
   if (!bulan) {
@@ -594,6 +599,7 @@ function resetTurnstile() {
 async function viewButiran() {
   if (!S.tarikh) return go('tarikh');
   if (!S.slotIds.length) return go('slot');
+  jejak('mula_tempah', {}, 'sesi');
   const s = C.studio;
   const data = await fetchSlots(S.tarikh);
   if (location.hash !== '#/butiran') return;
@@ -719,7 +725,7 @@ async function viewButiran() {
     soalanBox,
     h('div', { class: 'card stack' },
       h('label', { class: 'check', for: 'p-pdpa' }, pdpa, h('span', {},
-        `Saya bersetuju maklumat saya (nama, telefon, emel, maklumat tambahan dan resit deposit jika dimuat naik) disimpan oleh ${s.nama_studio} untuk menguruskan tempahan ini. Untuk akses atau pembetulan data, hubungi ${s.nama_studio}. `,
+        `Saya bersetuju maklumat saya (nama, telefon, emel, maklumat tambahan dan resit deposit jika dimuat naik) disimpan oleh ${s.nama_studio} untuk menguruskan tempahan ini. Untuk akses atau pembetulan data, hubungi ${s.nama_studio}. ${adaPiksel() ? 'Halaman ini juga menggunakan piksel iklan (tanpa nama, telefon atau emel anda). ' : ''}`,
         h('a', { href: '/privasi', target: '_blank', rel: 'noopener' }, 'Notis privasi'))),
       pdpaErr,
       tsBox),
@@ -833,6 +839,7 @@ function viewBerjaya() {
   ].filter(Boolean).join('\n');
   const wa = waUrl(pesan);
   renderWa(pesan);
+  jejak('tempah', { nilai: Number(t.jumlah) }, hasil.ref);
   const tempahan = { ref: hasil.ref, status: t.status, resit: false, resit_bil: 0, tamat_pada: b.tamat_pada || null };
   clear(app, h('div', { class: 'page' },
     h('div', { class: 'success-mark' }, icon('check', 'ic ic-xl')),
@@ -844,7 +851,7 @@ function viewBerjaya() {
     wa ? h('div', { class: 'card stack' },
       h('h2', {}, 'Hubungi studio'),
       h('p', { class: 'mb0' }, 'Hantar maklumat tempahan kepada studio melalui WhatsApp jika ada pertanyaan.'),
-      h('a', { class: 'btn wa', href: wa, target: '_blank', rel: 'noopener' }, icon('whatsapp-logo'), 'Hantar WhatsApp ke studio')) : null,
+      h('a', { class: 'btn wa', href: wa, target: '_blank', rel: 'noopener', onclick: () => jejak('hubungi', {}, 'wa') }, icon('whatsapp-logo'), 'Hantar WhatsApp ke studio')) : null,
     h('div', { class: 'ringkas mt' },
       h('div', { class: 'baris' }, h('span', {}, 'Tarikh'), h('span', {}, fmtTarikh(t.tarikh))),
       h('div', { class: 'baris' }, h('span', {}, 'Slot'), h('span', {}, t.slot_label)),
@@ -920,6 +927,7 @@ function kadBayaran(tempahan, bayaran, telefon, onKemaskini) {
       label.classList.remove('disabled');
       if (!j.ok) return clear(out, notice('warning', j.mesej || 'Gagal menghantar resit. Cuba lagi.'));
       toast(j.mesej || 'Resit diterima.', 4000);
+      jejak('resit', {}, t.ref);
       const baru = { ...t, ...(j.tempahan || {}), resit: true, resit_bil: (j.tempahan && j.tempahan.resit_bil) || (t.resit_bil || 0) + 1 };
       if (onKemaskini) onKemaskini(j);
       renderResit(baru);

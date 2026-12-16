@@ -12,6 +12,7 @@ import { withGoogle } from './registry.js';
 import { driveFileMeta, driveDownload } from './lib/google.js';
 import { hantarEmel, emelPelangganTempahan, emelPemilikTempahan, emelPemilikResit } from './emel.js';
 import { jamMalaysia } from '../js/core/deposit.js';
+import { cspPiksel } from '../js/core/piksel.js';
 import { isValidDate } from '../js/core/dates.js';
 
 // CSP sama dengan _headers (diuji dalam tests/repo.test.mjs)
@@ -272,8 +273,17 @@ export function safeJson(v) {
   return JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-function htmlHeaders(extra = {}) {
-  return { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': CSP, ...SECURITY_HEADERS, ...extra };
+// CSP halaman studio: asas + domain piksel iklan yang studio itu aktifkan SAHAJA
+export function cspStudio(studio) {
+  const { script, connect } = cspPiksel(studio);
+  if (!script.length && !connect.length) return CSP;
+  return CSP
+    .replace("script-src 'self'", ["script-src 'self'", ...script].join(' '))
+    .replace("connect-src 'self'", ["connect-src 'self'", ...connect].join(' '));
+}
+
+function htmlHeaders(extra = {}, csp = CSP) {
+  return { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': csp, ...SECURITY_HEADERS, ...extra };
 }
 
 export function notFoundPage() {
@@ -313,7 +323,7 @@ export async function studioPage(request, env, d, slug) {
     `<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">`
   ].filter(Boolean).join('\n  ');
   html = html.replace('<!--ANNUR_HEAD-->', head).replace('<!--ANNUR_DATA-->', `<script type="application/json" id="annur-data">${safeJson(cfg)}</script>`);
-  return new Response(html, { status: 200, headers: htmlHeaders() });
+  return new Response(html, { status: 200, headers: htmlHeaders({}, cfg.tertutup ? CSP : cspStudio(s)) });
 }
 
 // Manifest PWA dinamik (F-13). Ikon lengkap dalam Fasa 6.

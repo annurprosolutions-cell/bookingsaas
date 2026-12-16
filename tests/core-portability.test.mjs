@@ -7,7 +7,7 @@ const dir = new URL('../js/core/', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.js'));
 
 test('js/core mengandungi enam modul teras + dates + deposit', () => {
-  assert.deepEqual(files.sort(), ['availability.js', 'dates.js', 'deposit.js', 'licence.js', 'pricing.js', 'sheet-schema.js', 'validate.js']);
+  assert.deepEqual(files.sort(), ['availability.js', 'dates.js', 'deposit.js', 'licence.js', 'piksel.js', 'pricing.js', 'sheet-schema.js', 'validate.js']);
 });
 
 test('js/core: import relatif sahaja, tiada node:/require/process/fs/Buffer', () => {

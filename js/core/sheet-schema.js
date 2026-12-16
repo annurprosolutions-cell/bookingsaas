@@ -48,7 +48,7 @@ export const STATUS_TEMPAHAN = ['PENDING', 'DEPOSIT', 'SELESAI', 'CANCEL'];
 export const STATUS_REVIEW = ['MENUNGGU', 'LULUS', 'TOLAK'];
 
 // ---------------------------------------------------------------------------------------------
-// Tetapan (BSD 4: tab Tetapan). type: text | ml (berbilang baris) | url | hex | wa | number | int | bool | json
+// Tetapan (BSD 4: tab Tetapan). type: text | ml (berbilang baris) | url | hex | wa | number | int | bool | json | piksel
 // internal: true = ditulis oleh sistem sahaja (cth ID fail QR), ditolak jika dihantar oleh klien.
 // ---------------------------------------------------------------------------------------------
 export const TERMA_SEED = [
@@ -84,6 +84,9 @@ export const TETAPAN_SPEC = {
   bank_pemegang: { type: 'text', max: 80, default: '' },
   qr_fail: { type: 'text', max: 200, default: '', internal: true },
   soalan_tambahan: { type: 'json', max: 4000, default: '[]' },
+  piksel_fb: { type: 'piksel', default: '' },
+  piksel_tiktok: { type: 'piksel', default: '' },
+  piksel_ga4: { type: 'piksel', default: '' },
   terma: { type: 'ml', max: 2000, default: TERMA_SEED },
   faedah: { type: 'ml', max: 2000, default: '' },
   maks_dewasa: { type: 'int', min: 1, max: 50, default: 10 },

@@ -3,6 +3,7 @@
 
 import { isValidDate } from './dates.js';
 import { TETAPAN_SPEC, TETAPAN_KEYS, STATUS_TEMPAHAN } from './sheet-schema.js';
+import { PIKSEL, normalizePiksel, pikselSah } from './piksel.js';
 
 export const STATUSES = STATUS_TEMPAHAN;
 export const isStatus = (s) => STATUS_TEMPAHAN.includes(s);
@@ -397,6 +398,14 @@ export function validateTetapan(input, { partial = false } = {}) {
           if (spec.max && json.length > spec.max) errors[key] = 'Terlalu panjang.';
           else value[key] = json;
         }
+        break;
+      }
+      case 'piksel': {
+        // ID piksel iklan sahaja (bukan kod skrip). Kosong = matikan.
+        const id = normalizePiksel(key, v);
+        if (id === '') value[key] = '';
+        else if (!pikselSah(key, id)) errors[key] = `ID tidak sah. Contoh: ${PIKSEL[key].contoh}`;
+        else value[key] = id;
         break;
       }
       case 'bool': {

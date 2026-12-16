@@ -150,6 +150,29 @@ await kes('Dashboard: tempahan dipapar sebagai teks (tiada XSS), Cancel melepask
   await page.getByRole('button', { name: '09:00 AM', exact: true }).waitFor({ timeout: 5000 });
 });
 
+await kes('Piksel iklan: ID diisi di dashboard, halaman studio hantar acara (tanpa skrip sebaris)', async () => {
+  await page.goto(BASE + '/app/#/tetapan');
+  await page.locator('summary', { hasText: 'Piksel iklan' }).click();
+  await page.getByLabel(/Meta Pixel/).fill('123456789012345');
+  await page.getByLabel(/Google Analytics 4/).fill('g-abc123xyz9');
+  const sek = page.locator('details', { has: page.locator('summary', { hasText: 'Piksel iklan' }) });
+  await sek.getByRole('button', { name: 'Simpan' }).click();
+  await page.getByText('Piksel iklan: disimpan').waitFor({ timeout: 5000 });
+  const res = await page.goto(BASE + '/studioe2e#/memo');
+  const csp = res.headers()['content-security-policy'];
+  assert.ok(csp.includes('connect.facebook.net') && csp.includes('googletagmanager') && !csp.includes('tiktok'), csp);
+  await page.getByRole('link', { name: /Saya Faham/ }).click();
+  await page.locator('.cal-grid button').first().waitFor();
+  const q = await page.evaluate(() => ({
+    fb: (window.fbq && window.fbq.queue || []).map((a) => [...a].slice(0, 2).join(':')),
+    ga: (window.dataLayer || []).map((a) => [...a].slice(0, 2).join(':'))
+  }));
+  assert.ok(q.fb.includes('init:123456789012345') && q.fb.includes('track:PageView') && q.fb.includes('track:ViewContent'), JSON.stringify(q));
+  assert.ok(q.ga.includes('config:G-ABC123XYZ9') && q.ga.includes('event:view_item'), JSON.stringify(q));
+  await page.goto(BASE + '/studioe2e#/');
+  await page.getByText(/menggunakan piksel iklan/).waitFor({ timeout: 5000 });
+});
+
 await kes('Mod demo dibuka tanpa Google', async () => {
   await page.goto(BASE + '/?demo');
   await page.waitForURL(/\/demo\/$/);

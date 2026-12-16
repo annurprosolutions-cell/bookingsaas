@@ -172,3 +172,4 @@ body.ada-actionbar .wa-float, body.tanpa-wa .wa-float { display: none; }
 .cari-senarai { list-style: none; margin: 0; padding: 0; }
 .cari-senarai li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .cari-senarai li:last-child { border-bottom: 0; }
+.piksel-nota { display: inline-block; margin-bottom: 4px; }

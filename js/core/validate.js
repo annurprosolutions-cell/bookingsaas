@@ -570,6 +570,14 @@ export function validateAddonList(list, reservedIds = []) {
 
 // Bilik/tema studio (Fasa 10). Nama wajib; tema = lencana pendek (cth "Tradisional"); gambar https.
 export const MAX_BILIK = 12;
+export const MAX_GAMBAR_BILIK = 8;
+
+// Beberapa gambar satu bilik disimpan dalam SATU sel gambar_url, satu pautan satu baris (skema Sheet kekal).
+// Terima teks (baris/ruang/koma) atau senarai. Pautan Drive ditukar kepada pautan gambar terus.
+export function senaraiGambar(v) {
+  const raw = Array.isArray(v) ? v : String(v ?? '').split(/\s+/);
+  return raw.map((x) => normalizeImageUrl(typeof x === 'string' ? x : '')).filter(Boolean);
+}
 export function validateBilikList(list, reservedIds = []) {
   const errors = [];
   if (!Array.isArray(list) || list.length > MAX_BILIK) return { ok: false, value: [], errors: [`Maksimum ${MAX_BILIK} bilik.`] };
@@ -582,7 +590,7 @@ export function validateBilikList(list, reservedIds = []) {
     const nama = cleanText(o.nama);
     const tema = cleanText(o.tema);
     const keterangan = cleanText(o.keterangan);
-    const gambar = normalizeImageUrl(o.gambar_url);
+    const gambar = senaraiGambar(o.gambar !== undefined ? o.gambar : o.gambar_url);
     const n = i + 1;
     if (!ID_RE.test(id) || ids.has(id)) errors.push(`Bilik ${n}: ID tidak sah atau berulang.`);
     ids.add(id);
@@ -590,8 +598,9 @@ export function validateBilikList(list, reservedIds = []) {
     else if (nama.includes(',')) errors.push(`Bilik ${n}: nama tidak boleh mengandungi koma.`);
     if (tema.length > 20) errors.push(`Bilik ${n}: tema maksimum 20 aksara.`);
     if (keterangan.length > 120) errors.push(`Bilik ${n}: keterangan maksimum 120 aksara.`);
-    if (gambar && !isHttpsUrl(gambar)) errors.push(`Bilik ${n}: gambar mesti pautan https:// yang sah.`);
-    return { bilik_id: id, nama, tema, keterangan, gambar_url: gambar, aktif: o.aktif !== false, susunan: n };
+    if (gambar.length > MAX_GAMBAR_BILIK) errors.push(`Bilik ${n}: maksimum ${MAX_GAMBAR_BILIK} gambar.`);
+    if (gambar.some((g) => !isHttpsUrl(g))) errors.push(`Bilik ${n}: setiap gambar mesti pautan https:// yang sah.`);
+    return { bilik_id: id, nama, tema, keterangan, gambar_url: gambar.join('\n'), aktif: o.aktif !== false, susunan: n };
   });
   return { ok: errors.length === 0, value, errors };
 }

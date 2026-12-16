@@ -5,7 +5,7 @@ import { seedSlots, seedTetapan, resolveTetapan, publicTetapan, paymentInfo } fr
 import { tamatPadaMs, isoMalaysia } from '../core/deposit.js';
 import { AvailabilityIndex, slotAvailability, groupByKumpulan, checkCapacity, checkStatusChange, kapasitiSlot, slotIdList, bilikAktif, keadaanBilik } from '../core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen } from '../core/pricing.js';
-import { validateBookingInput, validateReviewInput, validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, validateBilikList, generateRef, normalizePhone, isValidPhone, STATUSES, parseSoalan, validateJawapan, validateCariQuery, isValidRef } from '../core/validate.js';
+import { validateBookingInput, validateReviewInput, validateTetapan, validateSlotList, validateAddonList, validateBannerList, validateDateList, validateBilikList, senaraiGambar, generateRef, normalizePhone, isValidPhone, STATUSES, parseSoalan, validateJawapan, validateCariQuery, isValidRef } from '../core/validate.js';
 import { addDays, isValidDate } from '../core/dates.js';
 
 const aktif = location.pathname.startsWith('/demo') || (location.pathname.startsWith('/app') && new URLSearchParams(location.search).has('demo'));
@@ -48,9 +48,9 @@ function seed() {
   ];
   // Contoh bilik/tema (ciri pilihan Fasa 10). Gambar kosong = latar gradien warna studio.
   const bilik = [
-    { bilik_id: 'R01', nama: 'Bilik Tradisional', tema: 'Tradisional', keterangan: 'Latar songket dan pelamin kecil, muat 12 orang', gambar_url: '', aktif: true, susunan: 1 },
-    { bilik_id: 'R02', nama: 'Bilik Moden', tema: 'Moden', keterangan: 'Latar putih minimalis, lampu studio penuh', gambar_url: '', aktif: true, susunan: 2 },
-    { bilik_id: 'R03', nama: 'Taman Raya', tema: 'Taman', keterangan: 'Latar bunga dan pelita, sesuai untuk keluarga besar', gambar_url: '', aktif: true, susunan: 3 }
+    { bilik_id: 'R01', nama: 'Bilik Tradisional', tema: 'Tradisional', keterangan: 'Latar songket dan pelamin kecil, muat 12 orang', gambar_url: '/img/demo/tradisional-1.svg\n/img/demo/tradisional-2.svg\n/img/demo/tradisional-3.svg', aktif: true, susunan: 1 },
+    { bilik_id: 'R02', nama: 'Bilik Moden', tema: 'Moden', keterangan: 'Latar putih minimalis, lampu studio penuh', gambar_url: '/img/demo/moden-1.svg\n/img/demo/moden-2.svg\n/img/demo/moden-3.svg', aktif: true, susunan: 2 },
+    { bilik_id: 'R03', nama: 'Taman Raya', tema: 'Taman', keterangan: 'Latar bunga dan pelita, sesuai untuk keluarga besar', gambar_url: '/img/demo/taman-1.svg\n/img/demo/taman-2.svg\n/img/demo/taman-3.svg', aktif: true, susunan: 3 }
   ];
   const mk = (n, tarikh, ids, nama, status, dewasa, kanak, bid = 'R01') => {
     const h = computeBooking({ tarikh, slotIds: ids, addonIds: [], settings: resolveTetapan(tetapan), slots, addons, hariSpecial: [] });
@@ -79,7 +79,7 @@ function seed() {
   };
 }
 
-const KEY = 'annur_demo_state_v3';
+const KEY = 'annur_demo_state_v4';
 let D;
 function load() {
   try {
@@ -149,7 +149,7 @@ function publicConfig() {
     hari_special: D.hari_special.filter((h) => h.tarikh >= today),
     tarikh_tutup: D.tarikh_tutup.filter((h) => h.tarikh >= today),
     ada_slot: D.slots.some((x) => x.aktif),
-    bilik: bilikAktif(D.bilik).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema || '', keterangan: b.keterangan || '', gambar_url: b.gambar_url || '' })),
+    bilik: bilikAktif(D.bilik).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema || '', keterangan: b.keterangan || '', gambar: senaraiGambar(b.gambar_url) })),
     reviews: {
       jumlah: lulus.length,
       purata: lulus.length ? Math.round((lulus.reduce((t, r) => t + r.bintang, 0) / lulus.length) * 10) / 10 : null,
@@ -365,7 +365,14 @@ function putSettings({ bahagian, data }) {
     addons: () => validateAddonList(data, D.addons.map((x) => x.addon_id)),
     hari_special: () => validateDateList(data, 'label', 40),
     tarikh_tutup: () => validateDateList(data, 'sebab', 100),
-    bilik: () => validateBilikList(data, D.bilik.map((x) => x.bilik_id))
+    // gambar contoh demo (/img/demo/...) bukan https; benarkan dalam mod demo sahaja
+    bilik: () => {
+      const DEMO = 'https://demo.invalid';
+      const masuk = (Array.isArray(data) ? data : []).map((b) => ({ ...b, gambar_url: String((b && b.gambar_url) || '').replace(/(^|\s)\/img\/demo\//g, `$1${DEMO}/img/demo/`) }));
+      const v = validateBilikList(masuk, D.bilik.map((x) => x.bilik_id));
+      v.value.forEach((b) => { b.gambar_url = b.gambar_url.split(DEMO).join(''); });
+      return v;
+    }
   };
   if (!map[bahagian]) return err(400, 'bahagian', 'Bahagian tetapan tidak dikenali.');
   const v = map[bahagian]();

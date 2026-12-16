@@ -182,10 +182,18 @@ await kes('Bilik studio: pemilik tambah 2 bilik, pelanggan pilih bilik selepas s
     await sek.getByLabel(/^Nama bilik/).last().fill(nama);
     await sek.getByLabel(/^Tema bilik/).last().fill(tema);
   }
+  await sek.getByLabel(/^Gambar bilik/).first().fill('https://contoh.invalid/a.jpg\nhttps://contoh.invalid/b.jpg');
   await sek.getByRole('button', { name: 'Simpan' }).click();
   await page.getByText('Bilik / tema studio: disimpan').waitFor({ timeout: 5000 });
   await page.goto(BASE + '/studioe2e#/');
-  await page.getByRole('heading', { name: 'Bilik dan tema' }).waitFor({ timeout: 8000 });
+  await page.getByRole('heading', { name: 'Bilik & Tema' }).waitFor({ timeout: 8000 });
+  await page.getByRole('heading', { name: 'Momen Lensa' }).waitFor();
+  // galeri: tekan kad bilik, galeri skrin penuh dibuka dengan 2 gambar, Esc menutup
+  await page.locator('.bilik-slaid', { hasText: 'Bilik Klasik' }).click();
+  await page.getByRole('dialog', { name: 'Galeri Bilik Klasik' }).waitFor({ timeout: 3000 });
+  await page.locator('.galeri-kira', { hasText: '1 / 2' }).waitFor({ timeout: 2000 });
+  await page.keyboard.press('Escape');
+  await page.locator('.galeri').waitFor({ state: 'detached', timeout: 2000 });
   await page.goto(BASE + '/studioe2e#/memo');
   await page.getByRole('link', { name: /Saya Faham/ }).click();
   await pilihEsok();

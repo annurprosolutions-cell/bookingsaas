@@ -204,3 +204,28 @@ test('API bilik: admin tukar bilik tempahan, semak pertembungan', async () => {
   const list = await admin(s, '/api/admin/bookings?date=2026-12-05');
   assert.equal(list.j.tempahan.find((z) => z.ref === a.j.ref).bilik_nama, 'Bilik Moden');
 });
+
+import { senaraiGambar, validateBilikList, MAX_GAMBAR_BILIK } from '../js/core/validate.js';
+
+test('gambar bilik: beberapa pautan dalam satu sel (satu baris satu gambar)', () => {
+  assert.deepEqual(senaraiGambar('https://a.my/1.jpg\nhttps://a.my/2.jpg\n\n  https://a.my/3.jpg '), ['https://a.my/1.jpg', 'https://a.my/2.jpg', 'https://a.my/3.jpg']);
+  assert.deepEqual(senaraiGambar('https://drive.google.com/file/d/ABCDEFGHIJ12345/view'), ['https://drive.google.com/thumbnail?id=ABCDEFGHIJ12345&sz=w1600']);
+  assert.deepEqual(senaraiGambar(''), []);
+  const ok = validateBilikList([{ nama: 'A', gambar_url: 'https://a.my/1.jpg\nhttps://a.my/2.jpg' }]);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value[0].gambar_url, 'https://a.my/1.jpg\nhttps://a.my/2.jpg');
+  const banyak = Array.from({ length: MAX_GAMBAR_BILIK + 1 }, (_, i) => `https://a.my/${i}.jpg`).join('\n');
+  assert.equal(validateBilikList([{ nama: 'A', gambar_url: banyak }]).ok, false);
+  assert.equal(validateBilikList([{ nama: 'A', gambar_url: 'https://a.my/1.jpg\nhttp://a.my/2.jpg' }]).ok, false);
+});
+
+test('API bilik: config awam pulangkan senarai gambar bilik', async () => {
+  const s = await setupStudio();
+  const r = await simpanBilik(s, [{ ...DUA[0], gambar_url: 'https://contoh.my/a.jpg\nhttps://contoh.my/b.jpg' }, DUA[1]]);
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  const c = await pub(s, 'config');
+  assert.deepEqual(c.j.bilik.map((b) => b.gambar), [['https://contoh.my/a.jpg', 'https://contoh.my/b.jpg'], []]);
+  assert.equal('gambar_url' in c.j.bilik[0], false);
+  const g = await admin(s, '/api/admin/settings');
+  assert.equal(g.j.bilik[0].gambar_url, 'https://contoh.my/a.jpg\nhttps://contoh.my/b.jpg');
+});

@@ -23,13 +23,16 @@ export function fmtTarikh(iso) {
 
 const rm = (n) => 'RM' + (Number(n) || 0).toFixed(2).replace(/\.00$/, '');
 
-function baris(rec) {
+function baris(rec, studio = {}) {
   const pax = `${rec.dewasa || 0} dewasa${rec.kanak ? `, ${rec.kanak} kanak-kanak` : ''}`;
+  const min = Number(studio.tempoh_sesi_minit) || 0;
+  const bil = Number(rec.bil_slot) || 0;
   const out = [
     ['Ref ID', rec.ref],
     ['Nama', rec.nama],
     ['Tarikh', fmtTarikh(rec.tarikh)],
-    ['Slot', rec.slot_label],
+    ['Masa', rec.slot_label],
+    ...(min > 0 && bil > 0 ? [['Tempoh', `${bil} sesi x ${min} minit (${bil * min} minit)`]] : []),
     ...(rec.bilik_nama ? [['Bilik', rec.bilik_nama]] : []),
     ['Pax', pax],
     ...(rec.addon ? [['Add-on', rec.addon]] : []),
@@ -51,7 +54,7 @@ function render({ tajuk, perenggan = [], jadual = [], blok = [], butang = null, 
     ...perenggan.flatMap((p) => [p, '']),
     ...jadual.map(([k, v]) => `${k}: ${v}`),
     '',
-    ...blok.flatMap((b) => [b.tajuk, ...b.baris, '']),
+    ...blok.flatMap((b) => [b.tajuk, ...b.baris, ...(b.pautan ? [`${b.pautan.teks}: ${b.pautan.url}`] : []), '']),
     ...(butang ? [`${butang.teks}: ${butang.url}`, ''] : []),
     ...(nota ? [nota, ''] : []),
     `${studio.nama_studio || 'Studio'}`,
@@ -68,7 +71,7 @@ function render({ tajuk, perenggan = [], jadual = [], blok = [], butang = null, 
 <h1 style="font-size:20px;margin:0 0 12px">${e(tajuk)}</h1>
 ${perenggan.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${nl(p)}</p>`).join('')}
 ${jadual.length ? `<table style="width:100%;border-collapse:collapse;margin:8px 0 16px">${jadual.map(([k, v]) => `<tr><td style="padding:6px 0;color:#64748B;vertical-align:top;width:40%">${e(k)}</td><td style="padding:6px 0;font-weight:bold">${nl(v)}</td></tr>`).join('')}</table>` : ''}
-${blok.map((b) => `<div style="background:#F1F5F9;border-radius:12px;padding:12px 14px;margin:0 0 12px"><b>${e(b.tajuk)}</b><br>${b.baris.map(nl).join('<br>')}</div>`).join('')}
+${blok.map((b) => `<div style="background:#F1F5F9;border-radius:12px;padding:12px 14px;margin:0 0 12px"><b>${e(b.tajuk)}</b><br>${b.baris.map(nl).join('<br>')}${b.pautan ? `<br><a href="${e(b.pautan.url)}" style="color:#2563EB;font-weight:bold">${e(b.pautan.teks)}</a>` : ''}</div>`).join('')}
 ${butang ? `<p style="margin:16px 0"><a href="${e(butang.url)}" style="display:inline-block;background:#2563EB;color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:bold">${e(butang.teks)}</a></p>` : ''}
 ${nota ? `<p style="margin:12px 0 0;color:#64748B;font-size:13px">${nl(nota)}</p>` : ''}
 </div>
@@ -85,11 +88,18 @@ function blokBayaran(bayaran) {
   return b;
 }
 
+// Lokasi studio untuk pelanggan: alamat + pautan Google Maps (hanya https, sudah disemak sanitizeStudio)
+function blokLokasi(studio) {
+  const maps = /^https:\/\//.test(String(studio.maps_url || '')) ? studio.maps_url : '';
+  if (!studio.alamat && !maps) return [];
+  return [{ tajuk: 'Lokasi studio', baris: studio.alamat ? [studio.alamat] : [], ...(maps ? { pautan: { teks: 'Buka di Google Maps', url: maps } } : {}) }];
+}
+
 // ---- templat ----
 export function emelPelangganTempahan({ rec, studio, bayaran, tamatJam, statusUrl }) {
   const wajib = bayaran.deposit_wajib && bayaran.deposit > 0;
   const perenggan = [`Terima kasih ${rec.nama}. Tempahan anda di ${studio.nama_studio} telah diterima. Simpan Ref ID ini untuk semak status.`];
-  const blok = [];
+  const blok = [...blokLokasi(studio)];
   if (bayaran.deposit > 0) {
     const baris = [`Jumlah deposit: ${rm(bayaran.deposit)}`, ...blokBayaran(bayaran)];
     if (wajib) baris.push(`Muat naik resit sebelum ${tamatJam}. Jika tiada resit selepas itu, slot akan dilepaskan secara automatik.`);
@@ -101,7 +111,7 @@ export function emelPelangganTempahan({ rec, studio, bayaran, tamatJam, statusUr
       {
         tajuk: 'Tempahan diterima',
         perenggan,
-        jadual: baris(rec),
+        jadual: baris(rec, studio),
         blok,
         butang: { teks: wajib ? 'Muat naik resit / semak status' : 'Semak status tempahan', url: statusUrl },
         nota: 'Status: Menunggu deposit. Studio akan mengesahkan selepas deposit diterima.'
@@ -114,7 +124,7 @@ export function emelPelangganTempahan({ rec, studio, bayaran, tamatJam, statusUr
 export function emelPemilikTempahan({ rec, studio, dashUrl }) {
   return {
     subject: `Tempahan baharu ${rec.ref}: ${fmtTarikh(rec.tarikh)}, ${rec.slot_label}${rec.bilik_nama ? ' (' + rec.bilik_nama + ')' : ''}`,
-    ...render({ tajuk: 'Tempahan baharu', perenggan: [`Telefon pelanggan: ${rec.telefon}`, `Emel pelanggan: ${rec.emel}`], jadual: baris(rec), butang: { teks: 'Buka dashboard', url: dashUrl } }, studio)
+    ...render({ tajuk: 'Tempahan baharu', perenggan: [`Telefon pelanggan: ${rec.telefon}`, `Emel pelanggan: ${rec.emel}`], jadual: baris(rec, studio), butang: { teks: 'Buka dashboard', url: dashUrl } }, studio)
   };
 }
 
@@ -125,7 +135,7 @@ export function emelPemilikResit({ rec, studio, dashUrl, resitUrl }) {
       {
         tajuk: 'Resit deposit diterima',
         perenggan: [`${rec.nama} telah memuat naik resit deposit. Semak akaun bank anda dahulu, kemudian tekan "Sahkan deposit" di dashboard.`],
-        jadual: baris(rec),
+        jadual: baris(rec, studio),
         blok: [{ tajuk: 'Resit', baris: [resitUrl] }],
         butang: { teks: 'Buka dashboard', url: dashUrl },
         nota: 'Resit boleh dipalsukan. Sahkan hanya selepas duit masuk ke akaun anda.'
@@ -142,8 +152,8 @@ export function emelPelangganDeposit({ rec, studio, statusUrl }) {
       {
         tajuk: 'Deposit disahkan',
         perenggan: [`Terima kasih ${rec.nama}. ${studio.nama_studio} telah mengesahkan deposit anda. Jumpa anda nanti.`],
-        jadual: baris(rec),
-        blok: studio.alamat ? [{ tajuk: 'Alamat studio', baris: [studio.alamat] }] : [],
+        jadual: baris(rec, studio),
+        blok: blokLokasi(studio),
         butang: { teks: 'Semak status tempahan', url: statusUrl }
       },
       studio

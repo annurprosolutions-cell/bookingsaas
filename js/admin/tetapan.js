@@ -3,7 +3,7 @@
 import { h, clear, icon, setBusy, toast } from '../lib/dom.js';
 import { api } from '../lib/api.js';
 import { PRESETS } from '../lib/theme.js';
-import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS, MAX_SOALAN, MAX_BILIK, parseSoalan } from '../core/validate.js';
+import { contrastOk, contrastWithWhite, suggestAccessibleColour, MAX_BANNERS, MAX_ADDONS, MAX_SOALAN, MAX_BILIK, MAX_GAMBAR_BILIK, parseSoalan } from '../core/validate.js';
 import { mampatGambar } from '../lib/gambar.js';
 import { PIKSEL } from '../core/piksel.js';
 
@@ -176,6 +176,19 @@ function bilikEditor(list, ro) {
     el.addEventListener('input', () => { b[key] = el.value; });
     return el;
   };
+  // Beberapa gambar bagi satu bilik: satu pautan satu baris (disimpan dalam sel yang sama dalam Sheet)
+  const gambarInput = (b, i) => {
+    const el = h('textarea', { rows: 3, disabled: ro, spellcheck: 'false', 'aria-label': `Gambar bilik ${i + 1}`, placeholder: `Pautan gambar https:// (pilihan)\nSatu baris satu gambar, maksimum ${MAX_GAMBAR_BILIK}` });
+    el.value = b.gambar_url ?? '';
+    const kira = h('span', { class: 'mini' });
+    const upd = () => {
+      const n = el.value.split(/\s+/).filter(Boolean).length;
+      kira.textContent = n ? `${n} gambar${n > MAX_GAMBAR_BILIK ? ` (maksimum ${MAX_GAMBAR_BILIK})` : ''}. Gambar pertama jadi kulit.` : 'Satu baris satu gambar. Gambar pertama jadi kulit.';
+    };
+    el.addEventListener('input', () => { b.gambar_url = el.value; upd(); });
+    upd();
+    return h('div', { class: 'stack' }, el, kira);
+  };
   const render = () => {
     clear(wrap, list.map((b, i) => {
       const aktif = h('input', { type: 'checkbox', checked: b.aktif !== false, disabled: ro });
@@ -186,7 +199,7 @@ function bilikEditor(list, ro) {
           input(b, 'tema', `Tema bilik ${i + 1}`, { max: 20, placeholder: 'Tema (cth Klasik)' }),
           h('label', { class: 'toggle mini' }, aktif, 'Aktif')),
         input(b, 'keterangan', `Keterangan bilik ${i + 1}`, { max: 120, placeholder: 'cth Latar songket, muat 10 orang' }),
-        input(b, 'gambar_url', `Gambar bilik ${i + 1}`, { type: 'url', placeholder: 'Pautan gambar https:// (pilihan)' }),
+        gambarInput(b, i),
         h('div', { class: 'tools' },
           b.bilik_id ? h('span', { class: 'mini' }, b.bilik_id) : null,
           h('span', { class: 'grow' }),

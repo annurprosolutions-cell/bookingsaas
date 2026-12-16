@@ -236,6 +236,10 @@ test('emel automatik: hanya selepas dihidupkan; pelanggan + pemilik + emel depos
   const t1 = teksEmel(pel.mime);
   assert.ok(t1.includes(b.j.ref), 'Ref ID dalam emel pelanggan');
   assert.ok(t1.includes('1122 3344'), 'akaun bank dalam emel pelanggan');
+  assert.match(t1, /Masa: \d\d:\d\d [AP]M/, 'masa dalam emel pelanggan');
+  assert.match(t1, /Tempoh: 1 sesi x 30 minit/, 'tempoh sesi dalam emel pelanggan');
+  assert.ok(t1.includes('Lokasi studio') && t1.includes('Lot 1, Jalan Raya'), 'alamat dalam emel pelanggan');
+  assert.ok(t1.includes('Buka di Google Maps: https://maps.app.goo.gl/abc123'), 'pautan Maps dalam emel pelanggan');
   assert.match(kepada(pem), /ujian@gmail\.com/);
   assert.ok(teksEmel(pem.mime).includes(b.j.ref));
 

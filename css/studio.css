@@ -73,8 +73,77 @@ body.studio .page { padding: 16px 16px 0; }
 .bilik-slaid .bilik-gambar.ph .ic { width: 64px; height: 64px; }
 .bilik-slaid::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(0,0,0,.78)); }
 .bilik-slaid-isi { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; z-index: 1; }
-.bilik-slaid-isi h3 { margin: 6px 0 2px; font-size: 1.15rem; color: #fff; }
-.bilik-slaid-isi p { margin: 0; font-size: .8rem; opacity: .88; }
+.bilik-slaid { border: 0; padding: 0; font: inherit; text-align: left; cursor: zoom-in; display: block; }
+.bilik-slaid:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.bilik-slaid-nama { display: block; margin: 6px 0 2px; font-size: 1.15rem; font-weight: 800; color: #fff; }
+.bilik-slaid-ket { display: block; font-size: .8rem; opacity: .88; }
+.bil-gambar { position: absolute; top: 12px; right: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: rgba(15,23,42,.55); color: #fff; font-size: .72rem; font-weight: 700; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.bil-gambar .ic { width: 14px; height: 14px; }
+
+/* tajuk seksyen bergaya: "Bilik & Tema", "Momen Lensa" */
+.tajuk-seksyen { min-width: 0; }
+.tajuk-kecil { display: block; font-size: .66rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.seksyen-head .tajuk-seksyen h2 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.tajuk-gradien { background: linear-gradient(100deg, var(--brand), var(--brand-dark) 60%, #7C3AED); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Momen Lensa (testimoni) */
+.chip-purata { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: #FFFBEB; color: #92400E; font-size: .8rem; }
+.chip-purata .stars { color: #F59E0B; }
+.momen-karusel { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 16px 14px; scrollbar-width: none; }
+.momen-karusel::-webkit-scrollbar { display: none; }
+.momen-kad { position: relative; flex: 0 0 78%; margin: 0; padding: 18px 16px 14px; border-radius: 24px; background: #fff; border: 1px solid var(--border); box-shadow: 0 12px 28px -18px rgba(30,64,120,.45); scroll-snap-align: center; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.momen-kad::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, var(--brand), #7C3AED); }
+.momen-petik { position: absolute; top: -6px; right: 12px; font-size: 5rem; line-height: 1; font-family: Georgia, serif; color: var(--brand-soft); pointer-events: none; }
+.momen-kad blockquote { position: relative; margin: 0; font-size: .95rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
+.momen-kad figcaption { display: flex; align-items: center; gap: 10px; }
+.momen-kad figcaption > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.momen-kad figcaption .stars { color: #F59E0B; font-size: .8rem; letter-spacing: 1px; }
+.momen-avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(140deg, var(--brand), var(--brand-dark)); }
+.momen-lagi { flex: 0 0 44%; align-items: center; justify-content: center; text-align: center; text-decoration: none; color: var(--brand-dark); background: var(--brand-soft); gap: 4px; }
+.momen-lagi .ic { width: 28px; height: 28px; color: var(--brand); }
+.momen-lagi small { color: var(--muted); }
+.momen-kosong { margin: 0 16px; display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 22px; border: 1px dashed var(--brand); background: var(--brand-soft); color: var(--brand-dark); text-decoration: none; }
+.momen-kosong > span { flex: 1; display: flex; flex-direction: column; }
+.momen-kosong small { color: var(--muted); }
+
+/* kad Waktu & Lokasi */
+.waktu-lokasi { display: flex; flex-direction: column; gap: 14px; }
+.waktu-lokasi h2 { margin: 0; }
+.wl-baris { display: flex; gap: 12px; align-items: flex-start; }
+.wl-baris .jubin { flex: none; }
+.wl-baris > :last-child { flex: 1; min-width: 0; padding-top: 8px; }
+.wl-baris + .wl-baris { padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* galeri skrin penuh (lightbox) */
+body.ada-galeri { overflow: hidden; }
+.galeri { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #020617; color: #fff; animation: galeri-masuk .18s ease-out; }
+@keyframes galeri-masuk { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+.galeri-atas { display: flex; align-items: center; justify-content: space-between; padding: max(12px, env(safe-area-inset-top)) 12px 8px 16px; }
+.galeri-kira { font-weight: 700; font-size: .85rem; font-variant-numeric: tabular-nums; opacity: .85; }
+.galeri-tutup, .galeri-anak { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.galeri-pentas { position: relative; flex: 1; min-height: 0; }
+.galeri-track { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+.galeri-track::-webkit-scrollbar { display: none; }
+.galeri-slaid { flex: 0 0 100%; margin: 0; display: grid; place-items: center; padding: 0 8px; scroll-snap-align: center; scroll-snap-stop: always; }
+.galeri-slaid img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; user-select: none; -webkit-user-select: none; }
+.galeri-anak { position: absolute; top: 50%; transform: translateY(-50%); }
+.galeri-anak.kiri { left: 10px; } .galeri-anak.kanan { right: 10px; }
+.galeri-bawah { padding: 10px 16px max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.galeri-thumbs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.galeri-thumbs button { flex: none; width: 52px; height: 52px; padding: 0; border-radius: 12px; overflow: hidden; border: 2px solid transparent; background: rgba(255,255,255,.1); opacity: .55; cursor: pointer; }
+.galeri-thumbs button[aria-current="true"] { border-color: #fff; opacity: 1; }
+.galeri-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.galeri-info { display: flex; align-items: flex-end; gap: 12px; }
+.galeri-info > div { flex: 1; min-width: 0; }
+.galeri-info .lencana { background: rgba(255,255,255,.18); }
+.galeri-nama { display: block; font-size: 1.15rem; margin-top: 6px; }
+.galeri-info p { margin: 2px 0 0; font-size: .82rem; opacity: .8; }
+.galeri-info .btn { flex: none; width: auto; padding: 0 18px; }
+@media (hover: none) { .galeri-anak { display: none; } }
+
+/* gambar dalam kad Pilih bilik boleh ditekan */
+.bilik-kad-zum { position: relative; padding: 0; border: 0; background: none; border-radius: 16px; cursor: zoom-in; display: block; }
+.bilik-kad-zum .bil-gambar { top: 6px; right: 6px; padding: 2px 7px; font-size: .66rem; }
 .lencana { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--brand); color: #fff; font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .bilik-slaid .lencana { background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.3); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 

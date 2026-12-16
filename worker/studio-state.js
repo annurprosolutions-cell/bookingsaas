@@ -19,7 +19,7 @@ import { tamatPadaMs, isExpired, isoMalaysia } from '../js/core/deposit.js';
 import { PIKSEL_KEYS, pikselAktif } from '../js/core/piksel.js';
 import { AvailabilityIndex, checkCapacity, slotAvailability, groupByKumpulan, checkStatusChange, slotIdList, kapasitiSlot, bilikAktif, keadaanBilik } from '../js/core/availability.js';
 import { computeBooking, pricePerSlot, isSpecialDate, toSen, fromSen } from '../js/core/pricing.js';
-import { validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput, parseSoalan, validateJawapan } from '../js/core/validate.js';
+import { senaraiGambar, validateBookingInput, generateRef, isHttpsUrl, normalizePhone, isHexColour, isValidPhone, isEmail, cleanText, STATUSES, validateReviewInput, parseSoalan, validateJawapan } from '../js/core/validate.js';
 import { isValidDate } from '../js/core/dates.js';
 
 export const CONFIG_TTL_MS = 60 * 1000;
@@ -41,7 +41,7 @@ export const LIMITS = {
 export const MAX_RESIT = 3;
 
 // Medan studio yang diperlukan oleh emel (Worker yang menghantar, bukan DO)
-const studioRingkas = (s) => ({ nama_studio: s.nama_studio, whatsapp: s.whatsapp, alamat: s.alamat });
+const studioRingkas = (s) => ({ nama_studio: s.nama_studio, whatsapp: s.whatsapp, alamat: s.alamat, maps_url: s.maps_url, tempoh_sesi_minit: s.tempoh_sesi_minit });
 
 const enc = new TextEncoder();
 
@@ -218,7 +218,7 @@ export class StudioState {
         hariSpecial: t('HariSpecial').filter((h) => isValidDate(h.tarikh)),
         tarikhTutup: t('TarikhTutup').filter((h) => isValidDate(h.tarikh)),
         // Bilik: gambar disemak semula (Sheet boleh disunting terus)
-        bilik: t('Bilik').filter((b) => b.bilik_id && b.nama).map((b) => ({ ...b, gambar_url: isHttpsUrl(b.gambar_url) ? b.gambar_url : '' })),
+        bilik: t('Bilik').filter((b) => b.bilik_id && b.nama).map((b) => ({ ...b, gambar: senaraiGambar(b.gambar_url).filter(isHttpsUrl).slice(0, 8) })),
         // Review awam: LULUS sahaja, tanpa id dalaman (BSD 5)
         reviews: t('Review')
           .filter((r) => r.status === 'LULUS' && r.bintang >= 1 && r.bintang <= 5)
@@ -271,7 +271,7 @@ export class StudioState {
         hari_special: c.hariSpecial.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, label: h.label || '' })),
         tarikh_tutup: c.tarikhTutup.filter((h) => h.tarikh >= today).map((h) => ({ tarikh: h.tarikh, sebab: h.sebab || '' })),
         ada_slot: c.slots.some((s) => s.aktif),
-        bilik: bilikAktif(c.bilik).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema || '', keterangan: b.keterangan || '', gambar_url: b.gambar_url || '' })),
+        bilik: bilikAktif(c.bilik).map((b) => ({ bilik_id: b.bilik_id, nama: b.nama, tema: b.tema || '', keterangan: b.keterangan || '', gambar: b.gambar })),
         soalan: parseSoalan(c.settings.soalan_tambahan).map((q) => ({ id: q.id, label: q.label, jenis: q.jenis, wajib: q.wajib, addon_ids: q.addon_ids })),
         ada_qr: !!c.settings.qr_fail,
         reviews: {

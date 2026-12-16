@@ -301,25 +301,98 @@ function kadHariIni() {
 }
 
 // Karusel bilik/tema di halaman utama (leret)
+// Tajuk seksyen bergaya: kata pertama biasa, kata kedua gradien warna studio (cth "Bilik & Tema")
+function tajukSeksyen(a, b, kecil) {
+  return h('div', { class: 'tajuk-seksyen' },
+    kecil ? h('span', { class: 'tajuk-kecil' }, kecil) : null,
+    h('h2', {}, a, ' ', h('span', { class: 'tajuk-gradien' }, b)));
+}
+
+// Karusel bilik/tema di halaman utama. Tekan kad = buka galeri gambar bilik itu.
 function karuselBilik() {
   const list = senaraiBilik();
   if (list.length < 2) return null;
   return h('section', { class: 'seksyen' },
-    h('div', { class: 'seksyen-head' }, h('h2', {}, 'Bilik dan tema'), h('span', { class: 'chip-leret' }, 'Leret', icon('arrow-right'))),
-    h('div', { class: 'bilik-karusel', tabindex: '0', 'aria-label': 'Senarai bilik studio' }, list.map((b) => h('a', { class: 'bilik-slaid', href: '#/memo' },
-      gambarBilik(b),
-      h('div', { class: 'bilik-slaid-isi' },
-        b.tema ? h('span', { class: 'lencana' }, b.tema) : null,
-        h('h3', {}, b.nama),
-        b.keterangan ? h('p', {}, b.keterangan) : null)))));
+    h('div', { class: 'seksyen-head' }, tajukSeksyen('Bilik', '& Tema', 'Pilih suasana anda'), h('span', { class: 'chip-leret' }, 'Leret', icon('arrow-right'))),
+    h('div', { class: 'bilik-karusel', tabindex: '0', 'aria-label': 'Senarai bilik studio' }, list.map((b) => {
+      const n = gambarSenarai(b).length;
+      return h('button', { class: 'bilik-slaid', type: 'button', 'aria-label': `${b.nama}${n ? `, lihat ${n} gambar` : ''}`, onclick: () => (n ? bukaGaleri(b, 0, { tempah: true }) : go('memo')) },
+        gambarBilik(b),
+        n > 1 ? h('span', { class: 'bil-gambar' }, icon('image'), String(n)) : null,
+        h('span', { class: 'bilik-slaid-isi' },
+          b.tema ? h('span', { class: 'lencana' }, b.tema) : null,
+          h('span', { class: 'bilik-slaid-nama' }, b.nama),
+          b.keterangan ? h('span', { class: 'bilik-slaid-ket' }, b.keterangan) : null));
+    })));
 }
 
+const gambarSenarai = (b) => (Array.isArray(b.gambar) ? b.gambar : []);
+
 function gambarBilik(b, cls = 'bilik-gambar') {
-  const ph = h('div', { class: cls + ' ph', 'aria-hidden': 'true' }, icon('camera'));
-  if (!b.gambar_url) return ph;
-  const img = h('img', { class: cls, src: b.gambar_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+  const ph = h('span', { class: cls + ' ph', 'aria-hidden': 'true' }, icon('camera'));
+  const g = gambarSenarai(b)[0];
+  if (!g) return ph;
+  const img = h('img', { class: cls, src: g, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
   img.addEventListener('error', () => img.replaceWith(ph));
   return img;
+}
+
+// Galeri skrin penuh (lightbox): leret kiri/kanan, butang anak panah, kekunci Esc/kiri/kanan.
+// opts.tempah: butang "Tempah bilik ini" (halaman utama). opts.pilih: fungsi pilih bilik (langkah Pilih bilik).
+function bukaGaleri(b, mula = 0, opts = {}) {
+  const urls = gambarSenarai(b);
+  if (!urls.length) return;
+  const asal = document.activeElement;
+  const kira = h('span', { class: 'galeri-kira', 'aria-live': 'polite' });
+  const track = h('div', { class: 'galeri-track' }, urls.map((u, i) => {
+    const img = h('img', { src: u, alt: `${b.nama}, gambar ${i + 1} daripada ${urls.length}`, loading: i === mula ? 'eager' : 'lazy', referrerpolicy: 'no-referrer', draggable: 'false' });
+    return h('figure', { class: 'galeri-slaid' }, img);
+  }));
+  const thumbs = urls.length > 1 ? h('div', { class: 'galeri-thumbs' }, urls.map((u, i) => h('button', { type: 'button', 'aria-label': `Gambar ${i + 1}`, onclick: () => goto(i) }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })))) : null;
+  const now = () => Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+  const goto = (i, smooth = true) => track.scrollTo({ left: ((i + urls.length) % urls.length) * track.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+  const mark = () => {
+    const i = now();
+    kira.textContent = `${i + 1} / ${urls.length}`;
+    if (thumbs) [...thumbs.children].forEach((t, j) => t.setAttribute('aria-current', String(i === j)));
+  };
+  track.addEventListener('scroll', () => requestAnimationFrame(mark), { passive: true });
+  const tutup = () => {
+    document.removeEventListener('keydown', kunci);
+    window.removeEventListener('hashchange', tutup);
+    document.body.classList.remove('ada-galeri');
+    el.remove();
+    if (asal && asal.focus) asal.focus({ preventScroll: true });
+  };
+  const kunci = (e) => {
+    if (e.key === 'Escape') tutup();
+    else if (e.key === 'ArrowRight') goto(now() + 1);
+    else if (e.key === 'ArrowLeft') goto(now() - 1);
+  };
+  const butangTutup = h('button', { class: 'galeri-tutup', type: 'button', 'aria-label': 'Tutup galeri', onclick: tutup }, icon('x'));
+  let tindakan = null;
+  if (opts.pilih) tindakan = h('button', { class: 'btn', type: 'button', disabled: !opts.boleh, onclick: () => { tutup(); opts.pilih(); } }, opts.boleh ? 'Pilih bilik ini' : 'Penuh untuk slot ini');
+  else if (opts.tempah) tindakan = h('button', { class: 'btn', type: 'button', onclick: () => { tutup(); go('memo'); } }, icon('calendar-blank'), 'Tempah sekarang');
+  const el = h('div', { class: 'galeri', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Galeri ${b.nama}` },
+    h('div', { class: 'galeri-atas' }, kira, butangTutup),
+    h('div', { class: 'galeri-pentas' }, track,
+      urls.length > 1 ? h('button', { class: 'galeri-anak kiri', type: 'button', 'aria-label': 'Gambar sebelum', onclick: () => goto(now() - 1) }, icon('caret-left')) : null,
+      urls.length > 1 ? h('button', { class: 'galeri-anak kanan', type: 'button', 'aria-label': 'Gambar seterusnya', onclick: () => goto(now() + 1) }, icon('caret-right')) : null),
+    h('div', { class: 'galeri-bawah' },
+      thumbs,
+      h('div', { class: 'galeri-info' },
+        h('div', {}, b.tema ? h('span', { class: 'lencana' }, b.tema) : null, h('b', { class: 'galeri-nama' }, b.nama), b.keterangan ? h('p', {}, b.keterangan) : null),
+        tindakan)));
+  el.addEventListener('click', (e) => { if (e.target === el || e.target.classList.contains('galeri-slaid')) tutup(); });
+  document.addEventListener('keydown', kunci);
+  window.addEventListener('hashchange', tutup);
+  document.body.classList.add('ada-galeri');
+  document.body.append(el);
+  requestAnimationFrame(() => {
+    goto(mula, false);
+    mark();
+    butangTutup.focus({ preventScroll: true });
+  });
 }
 
 function carousel(urls) {
@@ -371,15 +444,11 @@ function home() {
       h('a', { href: '#/status' }, h('span', { class: 'jubin hijau' }, icon('ticket')), h('b', {}, 'Semak Status'), h('small', {}, 'Guna Ref ID'))),
     s.ticker ? h('div', { class: 'ticker', role: 'marquee' }, h('span', { class: 'ticker-label' }, icon('megaphone'), 'Makluman'), h('div', { class: 'ticker-jalan' }, h('span', {}, s.ticker))) : null,
     karuselBilik(),
+    momenLensa(),
     carousel(C.banners),
     h('div', { class: 'page' },
       C.ada_slot ? null : notice('info', 'Studio belum membuka slot tempahan. Sila hubungi studio melalui WhatsApp.'),
-      waktu.length ? h('div', { class: 'card' }, h('h2', {}, 'Waktu operasi'), h('dl', { class: 'waktu' }, waktu.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))) : null,
-      reviewRingkas(),
-      s.alamat || s.maps_url ? h('div', { class: 'card stack' },
-        h('h2', {}, 'Lokasi'),
-        s.alamat ? h('div', { class: 'info-row' }, icon('map-pin'), h('div', { class: 'pre' }, s.alamat)) : null,
-        s.maps_url ? h('a', { class: 'btn secondary', href: s.maps_url, target: '_blank', rel: 'noopener' }, icon('map-pin'), 'Buka Google Maps') : null) : null,
+      kadWaktuLokasi(waktu),
       kadPasang(),
       footer()));
 }
@@ -408,13 +477,39 @@ function reviewItem(r) {
     h('div', { class: 'caption' }, fmtTarikh(r.tarikh)));
 }
 
-function reviewRingkas() {
+// "Momen Lensa": testimoni pelanggan (review LULUS sahaja) dalam kad petikan yang boleh dileret
+function momenLensa() {
   const rv = C.reviews || { jumlah: 0, senarai: [] };
-  if (!rv.jumlah) return null;
-  return h('div', { class: 'card' },
-    h('div', { class: 'head-row' }, h('h2', {}, 'Review pelanggan'), h('span', { class: 'purata' }, h('span', { class: 'stars' }, '★'), h('b', {}, String(rv.purata)), h('span', { class: 'caption' }, `(${rv.jumlah})`))),
-    rv.senarai.slice(0, 2).map(reviewItem),
-    h('a', { class: 'btn ghost small', href: '#/review' }, 'Lihat semua review', icon('arrow-right')));
+  const kepala = h('div', { class: 'seksyen-head' }, tajukSeksyen('Momen', 'Lensa', 'Kata pelanggan kami'),
+    rv.jumlah ? h('span', { class: 'chip-purata' }, h('span', { class: 'stars' }, '★'), h('b', {}, String(rv.purata)), h('span', {}, `(${rv.jumlah})`)) : null);
+  if (!rv.jumlah) {
+    return h('section', { class: 'seksyen' }, kepala,
+      h('a', { class: 'momen-kosong', href: '#/review' }, icon('chat-circle'), h('span', {}, h('b', {}, 'Jadilah yang pertama'), h('small', {}, 'Kongsi pengalaman bergambar anda di sini')), icon('arrow-right')));
+  }
+  return h('section', { class: 'seksyen' }, kepala,
+    h('div', { class: 'momen-karusel', tabindex: '0', 'aria-label': 'Testimoni pelanggan' },
+      rv.senarai.slice(0, 8).map((r) => h('figure', { class: 'momen-kad' },
+        h('span', { class: 'momen-petik', 'aria-hidden': 'true' }, '“'),
+        h('blockquote', {}, r.komen),
+        h('figcaption', {},
+          h('span', { class: 'momen-avatar', 'aria-hidden': 'true' }, (r.nama || '?').trim().charAt(0).toUpperCase()),
+          h('span', {}, h('b', {}, r.nama), h('span', { class: 'caption' }, fmtTarikh(r.tarikh))),
+          h('span', { class: 'stars', 'aria-label': `${r.bintang} bintang` }, bintang(r.bintang))))),
+      h('a', { class: 'momen-kad momen-lagi', href: '#/review' }, icon('arrow-right'), h('b', {}, 'Lihat semua'), h('small', {}, 'dan tulis review anda'))));
+}
+
+// Waktu operasi + lokasi dalam satu kad (lebih jelas di skrin telefon berbanding dua kad sebelah-menyebelah)
+function kadWaktuLokasi(waktu) {
+  const s = C.studio;
+  const adaLokasi = s.alamat || s.maps_url;
+  if (!waktu.length && !adaLokasi) return null;
+  return h('div', { class: 'card waktu-lokasi' },
+    h('h2', {}, adaLokasi && waktu.length ? 'Waktu & Lokasi' : waktu.length ? 'Waktu operasi' : 'Lokasi'),
+    waktu.length ? h('div', { class: 'wl-baris' },
+      h('span', { class: 'jubin' }, icon('clock')),
+      h('dl', { class: 'waktu' }, waktu.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))) : null,
+    s.alamat ? h('div', { class: 'wl-baris' }, h('span', { class: 'jubin hijau' }, icon('map-pin')), h('div', { class: 'pre' }, s.alamat)) : null,
+    s.maps_url ? h('a', { class: 'btn secondary', href: s.maps_url, target: '_blank', rel: 'noopener' }, icon('map-pin'), 'Buka Google Maps') : null);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -681,14 +776,20 @@ async function viewBilik(force) {
       const dipilih = S.bilikId === b.bilik_id;
       const btn = h('button', { class: 'btn' + (dipilih ? '' : ' secondary'), type: 'button', disabled: !ada, 'aria-pressed': String(dipilih) },
         ada ? (dipilih ? [icon('check'), 'Dipilih'] : 'Pilih bilik ini') : 'Penuh untuk slot ini');
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', () => pilihIni());
+      const n = gambarSenarai(b).length;
+      const pilihIni = () => {
         S.bilikId = b.bilik_id;
         save();
         render();
         upd();
-      });
+      };
+      const gambar = n
+        ? h('button', { class: 'bilik-kad-zum', type: 'button', 'aria-label': `Lihat ${n} gambar ${b.nama}`, onclick: () => bukaGaleri(b, 0, { pilih: pilihIni, boleh: ada }) },
+          gambarBilik(b, 'bilik-kad-gambar'), h('span', { class: 'bil-gambar' }, icon('image'), String(n)))
+        : gambarBilik(b, 'bilik-kad-gambar');
       return h('article', { class: 'bilik-kad' + (dipilih ? ' dipilih' : '') + (ada ? '' : ' penuh') },
-        gambarBilik(b, 'bilik-kad-gambar'),
+        gambar,
         h('div', { class: 'bilik-kad-isi' },
           b.tema ? h('span', { class: 'lencana' }, b.tema) : null,
           h('h2', {}, b.nama),

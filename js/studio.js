@@ -444,8 +444,8 @@ function home() {
       h('a', { href: '#/status' }, h('span', { class: 'jubin hijau' }, icon('ticket')), h('b', {}, 'Semak Status'), h('small', {}, 'Guna Ref ID'))),
     s.ticker ? h('div', { class: 'ticker', role: 'marquee' }, h('span', { class: 'ticker-label' }, icon('megaphone'), 'Makluman'), h('div', { class: 'ticker-jalan' }, h('span', {}, s.ticker))) : null,
     karuselBilik(),
+    kataPelanggan(),
     momenLensa(),
-    carousel(C.banners),
     h('div', { class: 'page' },
       C.ada_slot ? null : notice('info', 'Studio belum membuka slot tempahan. Sila hubungi studio melalui WhatsApp.'),
       kadWaktuLokasi(waktu),
@@ -477,10 +477,18 @@ function reviewItem(r) {
     h('div', { class: 'caption' }, fmtTarikh(r.tarikh)));
 }
 
-// "Momen Lensa": testimoni pelanggan (review LULUS sahaja) dalam kad petikan yang boleh dileret
+// "Momen Lensa": banner / gambar studio (Tetapan > Banner)
 function momenLensa() {
+  const c = carousel(C.banners);
+  if (!c) return null;
+  return h('section', { class: 'seksyen' },
+    h('div', { class: 'seksyen-head' }, tajukSeksyen('Momen', 'Lensa', 'Galeri studio')), c);
+}
+
+// "Kata Pelanggan Kami": review LULUS sahaja dalam kad petikan yang boleh dileret
+function kataPelanggan() {
   const rv = C.reviews || { jumlah: 0, senarai: [] };
-  const kepala = h('div', { class: 'seksyen-head' }, tajukSeksyen('Momen', 'Lensa', 'Kata pelanggan kami'),
+  const kepala = h('div', { class: 'seksyen-head' }, tajukSeksyen('Kata Pelanggan', 'Kami', 'Review'),
     rv.jumlah ? h('span', { class: 'chip-purata' }, h('span', { class: 'stars' }, '★'), h('b', {}, String(rv.purata)), h('span', {}, `(${rv.jumlah})`)) : null);
   if (!rv.jumlah) {
     return h('section', { class: 'seksyen' }, kepala,
@@ -498,17 +506,23 @@ function momenLensa() {
       h('a', { class: 'momen-kad momen-lagi', href: '#/review' }, icon('arrow-right'), h('b', {}, 'Lihat semua'), h('small', {}, 'dan tulis review anda'))));
 }
 
-// Waktu operasi + lokasi dalam satu kad (lebih jelas di skrin telefon berbanding dua kad sebelah-menyebelah)
+// Waktu operasi dan lokasi sebelah-menyebelah dalam satu kad (dua lajur; butang Maps di bawah)
 function kadWaktuLokasi(waktu) {
   const s = C.studio;
   const adaLokasi = s.alamat || s.maps_url;
   if (!waktu.length && !adaLokasi) return null;
-  return h('div', { class: 'card waktu-lokasi' },
-    h('h2', {}, adaLokasi && waktu.length ? 'Waktu & Lokasi' : waktu.length ? 'Waktu operasi' : 'Lokasi'),
-    waktu.length ? h('div', { class: 'wl-baris' },
+  const lajur = [
+    waktu.length ? h('div', { class: 'wl-lajur' },
       h('span', { class: 'jubin' }, icon('clock')),
-      h('dl', { class: 'waktu' }, waktu.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))) : null,
-    s.alamat ? h('div', { class: 'wl-baris' }, h('span', { class: 'jubin hijau' }, icon('map-pin')), h('div', { class: 'pre' }, s.alamat)) : null,
+      h('h3', {}, 'Waktu operasi'),
+      h('dl', { class: 'wl-waktu' }, waktu.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))) : null,
+    s.alamat ? h('div', { class: 'wl-lajur' },
+      h('span', { class: 'jubin hijau' }, icon('map-pin')),
+      h('h3', {}, 'Lokasi'),
+      h('div', { class: 'pre wl-alamat' }, s.alamat)) : null
+  ].filter(Boolean);
+  return h('div', { class: 'card waktu-lokasi' },
+    h('div', { class: 'wl-grid' + (lajur.length === 2 ? ' dua' : '') }, lajur),
     s.maps_url ? h('a', { class: 'btn secondary', href: s.maps_url, target: '_blank', rel: 'noopener' }, icon('map-pin'), 'Buka Google Maps') : null);
 }
 

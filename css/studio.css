@@ -78,6 +78,7 @@ body.studio .page { padding: 16px 16px 0; }
 .bilik-slaid-nama { display: block; margin: 6px 0 2px; font-size: 1.15rem; font-weight: 800; color: #fff; }
 .bilik-slaid-ket { display: block; font-size: .8rem; opacity: .88; }
 .bil-gambar { position: absolute; top: 12px; right: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: rgba(15,23,42,.55); color: #fff; font-size: .72rem; font-weight: 700; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.seksyen .carousel { margin-top: 0; }
 .bil-gambar .ic { width: 14px; height: 14px; }
 
 /* tajuk seksyen bergaya: "Bilik & Tema", "Momen Lensa" */
@@ -106,13 +107,18 @@ body.studio .page { padding: 16px 16px 0; }
 .momen-kosong > span { flex: 1; display: flex; flex-direction: column; }
 .momen-kosong small { color: var(--muted); }
 
-/* kad Waktu & Lokasi */
+/* kad Waktu & Lokasi: dua lajur sebelah-menyebelah */
 .waktu-lokasi { display: flex; flex-direction: column; gap: 14px; }
-.waktu-lokasi h2 { margin: 0; }
-.wl-baris { display: flex; gap: 12px; align-items: flex-start; }
-.wl-baris .jubin { flex: none; }
-.wl-baris > :last-child { flex: 1; min-width: 0; padding-top: 8px; }
-.wl-baris + .wl-baris { padding-top: 14px; border-top: 1px solid var(--border); }
+.wl-grid { display: grid; gap: 14px; }
+.wl-grid.dua { grid-template-columns: 1fr 1fr; gap: 0; }
+.wl-grid.dua .wl-lajur + .wl-lajur { border-left: 1px solid var(--border); padding-left: 14px; }
+.wl-grid.dua .wl-lajur:first-child { padding-right: 14px; }
+.wl-lajur { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.wl-lajur h3 { margin: 4px 0 0; font-size: .95rem; }
+.wl-waktu { margin: 0; display: grid; gap: 2px; font-size: .85rem; }
+.wl-waktu dt { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; margin-top: 4px; }
+.wl-waktu dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wl-alamat { font-size: .85rem; line-height: 1.45; overflow-wrap: anywhere; }
 
 /* galeri skrin penuh (lightbox) */
 body.ada-galeri { overflow: hidden; }

@@ -187,7 +187,7 @@ await kes('Bilik studio: pemilik tambah 2 bilik, pelanggan pilih bilik selepas s
   await page.getByText('Bilik / tema studio: disimpan').waitFor({ timeout: 5000 });
   await page.goto(BASE + '/studioe2e#/');
   await page.getByRole('heading', { name: 'Bilik & Tema' }).waitFor({ timeout: 8000 });
-  await page.getByRole('heading', { name: 'Momen Lensa' }).waitFor();
+  await page.getByRole('heading', { name: 'Kata Pelanggan Kami' }).waitFor();
   // galeri: tekan kad bilik, galeri skrin penuh dibuka dengan 2 gambar, Esc menutup
   await page.locator('.bilik-slaid', { hasText: 'Bilik Klasik' }).click();
   await page.getByRole('dialog', { name: 'Galeri Bilik Klasik' }).waitFor({ timeout: 3000 });

@@ -308,7 +308,8 @@ export async function studioPage(request, env, d, slug) {
   const nama = s.nama_studio || 'Studio';
   const desc = s.subtajuk_hero || `Tempah sesi fotografi di ${nama}.`;
   const warna = /^#[0-9A-Fa-f]{6}$/.test(s.warna_utama || '') ? s.warna_utama : '#2563EB';
-  const img = (cfg.banners && cfg.banners[0]) || s.logo_url || '';
+  const logo = /^https:\/\//.test(s.logo_url || '') ? s.logo_url : '';
+  const img = (cfg.banners && cfg.banners[0]) || logo;
   // Tiada <base href>: ia merosakkan pautan hash (#/memo jadi /#/memo). Semua aset guna laluan mutlak (/css, /js).
   const head = [
     `<title>${escapeHtml(nama)} | Tempahan</title>`,
@@ -320,7 +321,10 @@ export async function studioPage(request, env, d, slug) {
     `<meta property="og:url" content="${escapeHtml(origin + '/' + slug)}">`,
     img ? `<meta property="og:image" content="${escapeHtml(img)}">` : '',
     `<link rel="manifest" href="/${slug}/manifest.webmanifest">`,
-    `<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">`
+    // Logo studio jadi favicon + ikon skrin utama iPhone; tiada logo = ikon lalai Annur Pro
+    ...(logo
+      ? [`<link rel="icon" href="${escapeHtml(logo)}">`, `<link rel="apple-touch-icon" href="${escapeHtml(logo)}">`]
+      : ['<link rel="icon" href="/favicon.ico" sizes="48x48">', '<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">', '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">'])
   ].filter(Boolean).join('\n  ');
   html = html.replace('<!--ANNUR_HEAD-->', head).replace('<!--ANNUR_DATA-->', `<script type="application/json" id="annur-data">${safeJson(cfg)}</script>`);
   return new Response(html, { status: 200, headers: htmlHeaders({}, cfg.tertutup ? CSP : cspStudio(s)) });
@@ -345,6 +349,7 @@ export async function studioManifest(request, env, d, slug) {
     theme_color: warna,
     lang: 'ms',
     icons: [
+      // Logo studio diutamakan (Android pilih ikon ini); ikon Annur Pro kekal sebagai sandaran / maskable
       ...(/^https:\/\//.test(s.logo_url || '') ? [{ src: s.logo_url, sizes: 'any', purpose: 'any' }] : []),
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

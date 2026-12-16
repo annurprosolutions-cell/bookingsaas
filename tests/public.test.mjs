@@ -370,3 +370,20 @@ test('pautan berbahaya yang ditaip terus dalam Sheet dibuang (javascript:, http:
   const html = (await page(s, '/wakanda', NOW + 61000)).j._text;
   assert.ok(!html.includes('javascript:'));
 });
+
+test('favicon / ikon iPhone: logo studio jika ada, ikon Annur Pro jika tiada', async () => {
+  const s = await setupStudio();
+  const html = (await page(s, '/wakanda')).j._text;
+  assert.match(html, /<link rel="icon" href="https:\/\/drive\.google\.com\/thumbnail\?id=[^"]+">/);
+  assert.match(html, /<link rel="apple-touch-icon" href="https:\/\/drive\.google\.com\/thumbnail\?id=[^"]+">/);
+  assert.ok(!html.includes('/icons/apple-touch-icon.png'));
+  const m = await page(s, '/wakanda/manifest.webmanifest');
+  assert.match(m.j.icons[0].src, /^https:\/\/drive\.google\.com\/thumbnail/);
+  assert.ok(m.j.icons.some((i) => i.purpose === 'maskable'));
+
+  const t = await setupStudio();
+  setTetapan(t, 'logo_url', '');
+  const html2 = (await page(t, '/wakanda')).j._text;
+  assert.match(html2, /<link rel="icon" href="\/favicon\.ico" sizes="48x48">/);
+  assert.match(html2, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png">/);
+});

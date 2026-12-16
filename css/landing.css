@@ -33,7 +33,7 @@ body.landing, body.dasar { max-width: 960px; background: #fff; }
 @media (min-width: 760px) {
   .l-hero { grid-template-columns: 1.2fr 1fr; align-items: center; }
   .l-hero-teks { display: grid; gap: 14px; }
-  .l-cta { grid-template-columns: auto auto; justify-content: start; }
+  .l-cta { grid-template-columns: repeat(3, auto); justify-content: start; }
   .l-cta .btn { width: auto; padding: 0 24px; }
   .l-feat { grid-template-columns: 240px 1fr; gap: 32px; }
   .l-feat.kanan { grid-template-columns: 1fr 240px; }

@@ -17,7 +17,7 @@ test('sw.js: tidak cache API/webhook/platform, hanya respons 200 bukan redirect,
 });
 
 test('fail statik Fasa 6 wujud', () => {
-  for (const f of ['index.html', 'demo/index.html', 'privasi/index.html', 'terma/index.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'app/manifest.webmanifest', 'js/demo/shim.js']) assert.ok(existsSync(new URL('../' + f, import.meta.url)), f);
+  for (const f of ['index.html', 'demo/index.html', 'privasi/index.html', 'terma/index.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'favicon.ico', 'app/manifest.webmanifest', 'js/demo/shim.js']) assert.ok(existsSync(new URL('../' + f, import.meta.url)), f);
   assert.match(read('privasi/index.html'), /Limited Use/);
   assert.match(read('demo/index.html'), /js\/demo\/shim\.js[\s\S]*js\/studio\.js/);
 });
